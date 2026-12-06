@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-unix:
+    name: Release (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            apt: musl-tools
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            apt: ""
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            apt: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install musl tools
+        if: matrix.apt != ''
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
+      - name: Build release
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package archive
+        run: |
+          cd target/${{ matrix.target }}/release
+          tar -czf ../../../mukutistsh-${{ matrix.target }}.tar.gz mukutistsh mksh
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: mukutistsh-${{ matrix.target }}.tar.gz
+
+  build-windows:
+    name: Release (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --locked
+      - name: Package zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target/release/mukutistsh.exe, target/release/mksh.exe -DestinationPath mukutistsh-x86_64-pc-windows-msvc.zip
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: mukutistsh-x86_64-pc-windows-msvc.zip

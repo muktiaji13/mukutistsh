@@ -2,7 +2,14 @@
 name = "mukutistsh"
 version = "0.1.0"
 edition = "2021"
+authors = ["muktiaji13 <theyogapratama87@gmail.com>"]
 description = "Multi-language scripting orchestrator and universal CLI toolkit"
+license = "MIT"
+repository = "https://github.com/muktiaji13/mukutistsh"
+homepage = "https://github.com/muktiaji13/mukutistsh"
+readme = "README.md"
+keywords = ["cli", "polyglot", "scripting", "orchestrator", "automation"]
+categories = ["command-line-utilities", "development-tools"]
 default-run = "mukutistsh"
 
 [[bin]]
