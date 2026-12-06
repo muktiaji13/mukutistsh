@@ -17,10 +17,9 @@ Write **one `.mkti` script** combining **Python, Node.js, TypeScript, C, C++, Ru
 curl -fsSL https://raw.githubusercontent.com/muktiaji13/mukutistsh/main/install.sh | sh
 ```
 
-### Option B — Install via Cargo (Linux, Windows, macOS, Termux)
+### Option B — Install from crates.io (Linux, Windows, macOS, Termux)
 ```bash
-# Directly from Git (or `cargo install mukutistsh` once published on crates.io)
-cargo install --git https://github.com/muktiaji13/mukutistsh.git
+cargo install mukutistsh
 ```
 
 ### Option C — Build Manually from Local Clone
