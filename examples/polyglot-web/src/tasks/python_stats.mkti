@@ -1,0 +1,50 @@
+@python
+import math
+import re
+import statistics
+import time
+from collections import Counter
+
+t0 = time.perf_counter()
+cli_args = mukti.args()
+default_text = (
+    "MukutistSh orchestrates Python, C, Rust, Node.js, and Go! "
+    "Sample latency metrics (ms): 12.4, 8.9, 15.2, 4.1, 9.8, 11.0, 6.5, 14.7."
+)
+text = cli_args[0] if cli_args and cli_args[0].strip() else default_text
+
+# Character Shannon entropy
+char_counts = Counter(text)
+total_chars = max(len(text), 1)
+entropy = -sum((cnt / total_chars) * math.log2(cnt / total_chars) for cnt in char_counts.values())
+
+# Top word frequencies
+words = re.findall(r"[A-Za-z0-9_'-]+", text.lower())
+top_words = [{"word": w, "count": c} for w, c in Counter(words).most_common(6)]
+
+# Extract embedded numbers for statistical summary
+nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", text)]
+num_stats = None
+if nums:
+    num_stats = {
+        "count": len(nums),
+        "sum": round(sum(nums), 4),
+        "mean": round(statistics.mean(nums), 4),
+        "median": round(statistics.median(nums), 4),
+        "stdev": round(statistics.stdev(nums), 4) if len(nums) > 1 else 0.0,
+        "min": min(nums),
+        "max": max(nums),
+    }
+
+elapsed_ms = round((time.perf_counter() - t0) * 1000, 3)
+mukti.emit({
+    "language": "Python",
+    "char_count": len(text),
+    "word_count": len(words),
+    "line_count": len(text.splitlines()) or 1,
+    "entropy_bits": round(entropy, 4),
+    "top_words": top_words,
+    "numeric_stats": num_stats,
+    "elapsed_ms": elapsed_ms,
+})
+@end

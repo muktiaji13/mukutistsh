@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polyglot Web Lab — Powered by MukutistSh</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #0f172a;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --py: #38bdf8;
+      --c: #f97316;
+      --rs: #fb7185;
+      --js: #facc15;
+      --go: #22d3ee;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 42%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 16px;
+      align-items: center; justify-content: space-between;
+      padding: 20px 24px;
+      background: rgba(17, 24, 39, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--panel-alt);
+    }
+    .pill.py { color: var(--py); border-color: rgba(56,189,248,0.35); }
+    .pill.c  { color: var(--c);  border-color: rgba(249,115,22,0.35); }
+    .pill.rs { color: var(--rs); border-color: rgba(251,113,133,0.35); }
+    .pill.js { color: var(--js); border-color: rgba(250,204,21,0.35); }
+    .pill.go { color: var(--go); border-color: rgba(34,211,238,0.35); }
+
+    .pipeline-box {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px 22px; margin-bottom: 24px;
+    }
+    .pipeline-head {
+      display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: space-between; margin-bottom: 12px;
+    }
+    .chain {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px;
+    }
+    .step-card {
+      background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; font-size: 0.82rem;
+    }
+    .step-card strong { display: block; margin-bottom: 4px; font-size: 0.88rem; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+      gap: 20px;
+    }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card.wide { grid-column: 1 / -1; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card-title { margin: 0; font-size: 1.08rem; }
+    .desc { margin: 0; font-size: 0.84rem; color: var(--muted); }
+
+    textarea, input {
+      width: 100%; background: var(--panel-alt); color: var(--text);
+      border: 1px solid #334155; border-radius: 8px; padding: 9px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem;
+    }
+    textarea { min-height: 78px; resize: vertical; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > .field { flex: 1; min-width: 95px; }
+    label { display: block; font-size: 0.73rem; color: var(--muted); margin-bottom: 3px; }
+
+    button {
+      cursor: pointer; border: none; border-radius: 8px;
+      padding: 9px 15px; font-weight: 600; font-size: 0.84rem;
+      background: #2563eb; color: #fff; transition: filter 0.15s;
+    }
+    button:hover { filter: brightness(1.12); }
+    button.secondary { background: #1e293b; color: var(--text); border: 1px solid #334155; padding: 6px 10px; font-size: 0.76rem; }
+
+    .metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px;
+    }
+    .metric {
+      background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px;
+    }
+    .metric .k { font-size: 0.72rem; color: var(--muted); }
+    .metric .v { font-size: 0.95rem; font-weight: 700; font-family: monospace; margin-top: 2px; word-break: break-all; }
+
+    canvas {
+      width: 100%; height: auto; border-radius: 10px;
+      border: 1px solid var(--border); background: #020617; image-rendering: pixelated;
+    }
+    .md-preview {
+      background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 14px; font-size: 0.86rem;
+    }
+    .md-preview h1, .md-preview h2, .md-preview h3 { margin: 0 0 8px; font-size: 1rem; }
+    .md-preview ul { margin: 6px 0; padding-left: 20px; }
+    .md-preview code { background: #1e293b; padding: 2px 5px; border-radius: 4px; }
+    .md-preview blockquote {
+      margin: 8px 0 0; padding-left: 10px; border-left: 3px solid var(--js); color: var(--muted);
+    }
+    .timing { font-size: 0.75rem; color: var(--ok); font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Polyglot Web Lab</h1>
+        <div class="sub">Orchestrated by <code>MukutistSh (mksh)</code> — 5 languages, 1 project, distinct runtime superpowers</div>
+      </div>
+      <div class="badges">
+        <span class="pill py">@python • Statistics</span>
+        <span class="pill c">@c • Fractal &amp; Bitwise</span>
+        <span class="pill rs">@rust • Prime &amp; Collatz</span>
+        <span class="pill js">@node • Markdown &amp; SVG</span>
+        <span class="pill go">@go • Goroutine HTTP</span>
+      </div>
+    </header>
+
+    <section class="pipeline-box">
+      <div class="pipeline-head">
+        <div>
+          <strong>5-Language Sequential JSON IPC Chain</strong>
+          <span class="desc" id="pipe-meta"> — Python → C11 → Rust → Node.js → Go</span>
+        </div>
+        <button onclick="runPipeline()">Re-run 5-Language Pipeline</button>
+      </div>
+      <div class="chain" id="pipe-chain"></div>
+    </section>
+
+    <div class="grid">
+      <!-- 1. PYTHON -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title"><span class="pill py">@python</span> Statistical &amp; Entropy Analyzer</h2>
+          <span class="timing" id="py-time">ready</span>
+        </div>
+        <p class="desc">Computes character Shannon entropy, top word frequencies, and mean/median/stdev of embedded numbers.</p>
+        <textarea id="py-input">MukutistSh orchestrates Python, C, Rust, Node.js, and Go seamlessly! Latency samples (ms): 4.2, 7.8, 3.9, 11.5, 6.4, 5.1, 8.3, 4.9.</textarea>
+        <div class="row">
+          <button onclick="runPython()">Analyze with @python</button>
+        </div>
+        <div class="metrics" id="py-metrics"></div>
+      </section>
+
+      <!-- 2. C -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title"><span class="pill c">@c</span> Native Mandelbrot &amp; Bitwise Checksum</h2>
+          <span class="timing" id="c-time">ready</span>
+        </div>
+        <p class="desc">Compiled C11 (<code>-O2</code>, cached in <code>.mukti/cache</code>) renders escape-time fractals + 64-bit FNV-1a &amp; IEEE CRC32.</p>
+        <div class="row">
+          <div class="field"><label>Center X</label><input id="c-cx" type="number" step="0.01" value="-0.65" /></div>
+          <div class="field"><label>Center Y</label><input id="c-cy" type="number" step="0.01" value="0.00" /></div>
+          <div class="field"><label>Zoom</label><input id="c-zoom" type="number" step="0.5" value="1.2" /></div>
+          <div class="field"><label>Max Iter</label><input id="c-iter" type="number" value="56" /></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Bitwise Hash Input</label><input id="c-text" type="text" value="MukutistSh Native C11 Engine" /></div>
+        </div>
+        <div class="row">
+          <button onclick="runC()">Render in @c</button>
+          <button class="secondary" onclick="presetC(-0.65, 0.0, 1.2, 56)">Overview</button>
+          <button class="secondary" onclick="presetC(-0.745, 0.113, 18, 96)">Seahorse Valley</button>
+          <button class="secondary" onclick="presetC(0.285, 0.01, 16, 96)">Elephant Valley</button>
+        </div>
+        <canvas id="c-canvas" width="480" height="260"></canvas>
+        <div class="metrics" id="c-metrics"></div>
+      </section>
+
+      <!-- 3. RUST -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title"><span class="pill rs">@rust</span> Prime Sieve &amp; Collatz Champion</h2>
+          <span class="timing" id="rs-time">ready</span>
+        </div>
+        <p class="desc">Compiled Rust 2021 binary executes a memory-safe Sieve of Eratosthenes + twin prime counter + Collatz hailstone search.</p>
+        <div class="row">
+          <div class="field"><label>Upper Bound N (20 – 500,000)</label><input id="rs-limit" type="number" value="100000" min="20" max="500000" /></div>
+          <button onclick="runRust()">Compute in @rust</button>
+          <button class="secondary" onclick="setRust(25000)">25k</button>
+          <button class="secondary" onclick="setRust(250000)">250k</button>
+          <button class="secondary" onclick="setRust(500000)">500k</button>
+        </div>
+        <div class="metrics" id="rs-metrics"></div>
+      </section>
+
+      <!-- 4. NODE -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title"><span class="pill js">@node</span> Live Markdown &amp; Vector SVG Studio</h2>
+          <span class="timing" id="js-time">ready</span>
+        </div>
+        <p class="desc">Compiles safe Markdown into HTML and synthesizes responsive vector <code>&lt;svg&gt;</code> charts in Node.js.</p>
+        <textarea id="js-md">### Polyglot Architecture Notes
+- **Lazy runtime discovery** keeps idle RAM at `0 MB`
+- Compiled blocks hit `.mukti/cache` by SHA-256
+> Edit Markdown or chart series below!</textarea>
+        <div class="row">
+          <div class="field"><label>Chart Series (Label:Value, ...)</label><input id="js-series" value="Python:84, C11:99, Rust:97, Node:89, Go:95" /></div>
+          <button onclick="runNode()">Render with @node</button>
+        </div>
+        <div id="js-svg"></div>
+        <div class="md-preview" id="js-html"></div>
+      </section>
+
+      <!-- 5. GO -->
+      <section class="card wide">
+        <div class="card-head">
+          <h2 class="card-title"><span class="pill go">@go</span> Concurrent Goroutine Monte Carlo π &amp; Live Server Telemetry</h2>
+          <span class="timing" id="go-time">ready</span>
+        </div>
+        <p class="desc">Runs directly inside the Go HTTP orchestrator using lock-free per-goroutine xorshift64* PRNG workers + runtime memory telemetry.</p>
+        <div class="row">
+          <div class="field"><label>Concurrent Goroutines (1–64)</label><input id="go-workers" type="number" value="8" min="1" max="64" /></div>
+          <div class="field"><label>Monte Carlo Samples</label><input id="go-samples" type="number" value="800000" min="1000" max="5000000" /></div>
+          <button onclick="runGo()">Spawn Goroutines in @go</button>
+        </div>
+        <div class="metrics" id="go-metrics"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    function renderMetrics(elId, items) {
+      document.getElementById(elId).innerHTML = items.map(([k, v]) =>
+        `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      ).join('');
+    }
+
+    function renderChain(state) {
+      if (!state) return;
+      const py = state.python || {};
+      const c = state.c || {};
+      const rs = state.rust || {};
+      const nd = state.node || {};
+      const go = state.go || {};
+      document.getElementById('pipe-chain').innerHTML = `
+        <div class="step-card"><strong style="color:var(--py)">1. @python (lab-seed)</strong>Entropy: <code>${py.entropy_bits ?? '-'}b</code><br/>Mean: <code>${py.mean ?? '-'}</code> (σ=${py.stdev ?? '-'})</div>
+        <div class="step-card"><strong style="color:var(--c)">2. @c (FNV-1a)</strong>Digest: <code>${c.payload_fnv1a ?? '-'}</code><br/>IPC Input: <code>${c.input_bytes ?? 0} B</code></div>
+        <div class="step-card"><strong style="color:var(--rs)">3. @rust (Sieve)</strong>π(${rs.limit ?? 0}): <code>${rs.primes_found ?? '-'} primes</code></div>
+        <div class="step-card"><strong style="color:var(--js)">4. @node (Badge)</strong><code>${nd.summary_badge ?? '-'}</code></div>
+        <div class="step-card"><strong style="color:var(--go)">5. @go (Runtime)</strong><code>${go.go_version ?? '-'}</code> (${go.num_cpu ?? '-'} CPU)</div>
+      `;
+    }
+
+    async function loadBoot() {
+      const r = await fetch('/api/boot');
+      renderChain(await r.json());
+    }
+
+    async function runPipeline() {
+      document.getElementById('pipe-meta').textContent = ' — running all 5 languages...';
+      const r = await fetch('/api/pipeline', { method: 'POST' });
+      const d = await r.json();
+      if (d.state) {
+        renderChain(d.state);
+        document.getElementById('pipe-meta').textContent = ` — completed 5-language IPC chain in ${d.wall_ms.toFixed(1)} ms`;
+      }
+    }
+
+    async function runPython() {
+      const text = document.getElementById('py-input').value;
+      const r = await fetch('/api/python', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ text })
+      });
+      const d = await r.json();
+      const res = d.result;
+      document.getElementById('py-time').textContent = `${res.elapsed_ms} ms (script) / ${d.wall_ms.toFixed(1)} ms`;
+      const topWords = (res.top_words || []).map(w => `${w.word}(${w.count})`).join(', ') || '-';
+      const items = [
+        ['Entropy', `${res.entropy_bits} bits`],
+        ['Words / Chars', `${res.word_count} / ${res.char_count}`],
+        ['Top Tokens', topWords]
+      ];
+      if (res.numeric_stats) {
+        items.push(['Mean / Median', `${res.numeric_stats.mean} / ${res.numeric_stats.median}`]);
+        items.push(['Std Dev (σ)', `${res.numeric_stats.stdev}`]);
+      }
+      renderMetrics('py-metrics', items);
+    }
+
+    function presetC(cx, cy, zoom, iter) {
+      document.getElementById('c-cx').value = cx;
+      document.getElementById('c-cy').value = cy;
+      document.getElementById('c-zoom').value = zoom;
+      document.getElementById('c-iter').value = iter;
+      runC();
+    }
+
+    async function runC() {
+      const body = {
+        cx: parseFloat(document.getElementById('c-cx').value) || -0.65,
+        cy: parseFloat(document.getElementById('c-cy').value) || 0,
+        zoom: parseFloat(document.getElementById('c-zoom').value) || 1.2,
+        max_iter: parseInt(document.getElementById('c-iter').value, 10) || 48,
+        text: document.getElementById('c-text').value
+      };
+      const r = await fetch('/api/c', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      const d = await r.json();
+      const res = d.result;
+      document.getElementById('c-time').textContent = `${res.elapsed_us} µs (C11) / ${d.wall_ms.toFixed(1)} ms`;
+
+      const canvas = document.getElementById('c-canvas');
+      const ctx = canvas.getContext('2d');
+      const cellW = canvas.width / res.width;
+      const cellH = canvas.height / res.height;
+      for (let y = 0; y < res.height; y++) {
+        for (let x = 0; x < res.width; x++) {
+          const it = res.grid[y * res.width + x];
+          if (it >= res.max_iter) {
+            ctx.fillStyle = '#020617';
+          } else {
+            const t = it / res.max_iter;
+            const hue = Math.round(200 + 150 * t);
+            const light = Math.round(18 + 58 * Math.sqrt(t));
+            ctx.fillStyle = `hsl(${hue}, 92%, ${light}%)`;
+          }
+          ctx.fillRect(x * cellW, y * cellH, Math.ceil(cellW), Math.ceil(cellH));
+        }
+      }
+
+      renderMetrics('c-metrics', [
+        ['FNV-1a (64-bit)', res.fnv1a_64],
+        ['CRC32 (Input)', res.crc32],
+        ['Grid CRC32', res.grid_crc32],
+        ['Set Interior', `${res.inside_points}/${res.width * res.height}`]
+      ]);
+    }
+
+    function setRust(n) {
+      document.getElementById('rs-limit').value = n;
+      runRust();
+    }
+
+    async function runRust() {
+      const limit = parseInt(document.getElementById('rs-limit').value, 10) || 100000;
+      const r = await fetch('/api/rust', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ limit })
+      });
+      const d = await r.json();
+      const res = d.result;
+      document.getElementById('rs-time').textContent = `${res.elapsed_us} µs (Rust) / ${d.wall_ms.toFixed(1)} ms`;
+      renderMetrics('rs-metrics', [
+        [`Primes ≤ ${res.limit}`, res.prime_count.toLocaleString()],
+        ['Twin Prime Pairs', res.twin_primes.toLocaleString()],
+        ['Collatz Champion', `n=${res.collatz_champion} (${res.collatz_steps} steps)`],
+        ['Largest Primes', res.largest_primes.slice(-3).join(', ')]
+      ]);
+    }
+
+    async function runNode() {
+      const markdown = document.getElementById('js-md').value;
+      const rawSeries = document.getElementById('js-series').value;
+      const series = rawSeries.split(',').map(part => {
+        const [label, val] = part.split(':');
+        return { label: (label || '').trim(), value: parseFloat(val) || 0 };
+      }).filter(s => s.label);
+
+      const r = await fetch('/api/node', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ markdown, series })
+      });
+      const d = await r.json();
+      const res = d.result;
+      document.getElementById('js-time').textContent = `${res.elapsed_ms} ms (Node) / ${d.wall_ms.toFixed(1)} ms`;
+      document.getElementById('js-svg').innerHTML = res.svg;
+      document.getElementById('js-html').innerHTML = res.html;
+    }
+
+    async function runGo() {
+      const workers = parseInt(document.getElementById('go-workers').value, 10) || 8;
+      const samples = parseInt(document.getElementById('go-samples').value, 10) || 800000;
+      const r = await fetch('/api/go', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ workers, samples })
+      });
+      const res = await r.json();
+      document.getElementById('go-time').textContent = `${res.elapsed_us} µs (${res.workers} goroutines)`;
+      renderMetrics('go-metrics', [
+        ['π Estimate', res.pi_estimate.toFixed(7)],
+        ['|π Error|', res.pi_error.toExponential(3)],
+        ['Samples', res.samples.toLocaleString()],
+        ['Goroutines', res.goroutines],
+        ['Go Heap', `${res.heap_kb} KiB`],
+        ['Total API Reqs / Uptime', `${res.requests_total} / ${res.uptime_seconds}s`]
+      ]);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadBoot();
+      runPython();
+      runC();
+      runRust();
+      runNode();
+      runGo();
+    });
+  </script>
+</body>
+</html>

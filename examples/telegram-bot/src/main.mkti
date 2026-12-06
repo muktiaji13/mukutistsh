@@ -1,0 +1,454 @@
+# OmniTeleBot — 10-Language Telegram Bot (grammY + QRCode + Pillow/psutil + C11 + C++20 + Rust Cargo + Go UUID + SQLite + LuaJIT + Bash)
+
+@ts
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { Bot, InlineKeyboard, InputFile } from "grammy";
+import QRCode from "qrcode";
+
+interface BotReply {
+  engine: string;
+  text: string;
+  image_path?: string;
+  image_url?: string;
+  file_path?: string;
+  file_url?: string;
+  svg?: string;
+  wall_ms?: number;
+}
+
+function prewarmCompiledHandlers(): void {
+  const bin = mukti.env("MUKTI_BIN", "mksh") as string;
+  const compiledScripts = [
+    "src/handlers/fractal_c.mkti",
+    "src/handlers/crypto_cpp.mkti",
+    "src/handlers/vault_rust.mkti",
+    "src/handlers/net_go.mkti"
+  ];
+  for (const s of compiledScripts) {
+    try {
+      execFileSync(bin, ["build", s], { stdio: "ignore" });
+    } catch {
+      // Handler will report detailed error if invoked
+    }
+  }
+}
+
+async function queryDb(reqObj: Record<string, unknown>): Promise<any> {
+  const rows = await mukti.call("src/handlers/db_sql.mkti", JSON.stringify(reqObj));
+  const raw = Array.isArray(rows) && rows[0] ? rows[0].payload : null;
+  if (!raw) return {};
+  return typeof raw === "string" ? JSON.parse(raw) : raw;
+}
+
+const HELP_TEXT = [
+  "🤖 *OmniTeleBot — 10-Language Polyglot Bot*",
+  "Satu bot Telegram yang mengorkestrasi *10 bahasa & dependency ekosistem asli* lewat `MukutistSh`:",
+  "",
+  "🪪 *Visual & Media*",
+  "• `/card [subtitle]` — Render PNG Status Card (`@python` Pillow + `psutil`)",
+  "• `/fractal [seahorse|julia|elephant|overview]` — Render Fractal HD (`@c` C11 + `mksh image`)",
+  "• `/qr <teks/url>` — Generate PNG QR Code (`@ts` + `qrcode`)",
+  "• `/chart` — Grafik SVG pemakaian bot (`@node`)",
+  "",
+  "🔐 *Security, Math & Cloud*",
+  "• `/vault <teks>` — SHA-256 & analisis entropi (`@rust` + Cargo `sha2`/`serde`)",
+  "• `/passwd [panjang]` — Generator secret aman (`@rust` Cargo)",
+  "• `/factor <angka>` — Faktorisasi prima, τ(n), & φ(n) (`@cpp` C++20)",
+  "• `/uuid` — Generator UUIDv4 & UUIDv7 (`@go` + `google/uuid`)",
+  "• `/netcheck [url...]` — Cek latensi HTTP paralel goroutine (`@go`)",
+  "",
+  "🎮 *Database, RPG & Server Ops*",
+  "• `/me` & `/top` — Profil XP/Level & Leaderboard (`@sql` SQLite)",
+  "• `/note add <isi>` | `/note list` | `/note del <id>` — Catatan pribadi (`@sql`)",
+  "• `/quest` & `/gacha` — Mini-RPG & Gacha berhadiah XP/Gold (`@lua` LuaJIT)",
+  "• `/sys` & `/backup` — Info server & backup `.zip` database (`@sh` Bash)"
+].join("\n");
+
+async function dispatchCommand(userId: string, username: string, rawMessage: string): Promise<BotReply> {
+  const t0 = performance.now();
+  const trimmed = rawMessage.trim();
+  const [rawCmd, ...restTokens] = trimmed.split(/\s+/);
+  const cmd = (rawCmd || "/help").split("@")[0].toLowerCase();
+  const argText = restTokens.join(" ").trim();
+
+  const dbTrack = await queryDb({
+    action: "track",
+    user_id: userId,
+    username,
+    cmd,
+    xp_delta: 10
+  });
+  const profile = dbTrack.profile || { username, xp: 10, level: 1, gold: 100, commands_run: 1 };
+
+  let reply: BotReply;
+
+  switch (cmd) {
+    case "/start":
+    case "/help": {
+      reply = {
+        engine: "@ts (grammY Orchestrator)",
+        text: HELP_TEXT
+      };
+      break;
+    }
+
+    case "/qr": {
+      const target = argText || "https://github.com/mukutistsh";
+      const mediaDir = path.join(process.cwd(), ".mukti", "media");
+      fs.mkdirSync(mediaDir, { recursive: true });
+      const qrPath = path.join(mediaDir, `qr_${Date.now()}.png`);
+      await QRCode.toFile(qrPath, target, {
+        width: 480,
+        margin: 2,
+        color: { dark: "#0f172a", light: "#f8fafc" }
+      });
+      reply = {
+        engine: "@ts (npm: qrcode + grammY)",
+        image_path: qrPath,
+        text: `📱 *QR Code Berhasil Dibuat*\n• Konten: \`${target}\``
+      };
+      break;
+    }
+
+    case "/card": {
+      const pyRes = await mukti.call(
+        "src/handlers/media_python.mkti",
+        JSON.stringify({
+          username: profile.username,
+          subtitle: argText || "Polyglot Bot Explorer",
+          xp: profile.xp,
+          level: profile.level,
+          gold: profile.gold
+        })
+      );
+      reply = pyRes;
+      break;
+    }
+
+    case "/fractal": {
+      const preset = (argText || "seahorse").toLowerCase();
+      reply = await mukti.call("src/handlers/fractal_c.mkti", preset);
+      break;
+    }
+
+    case "/factor": {
+      reply = await mukti.call("src/handlers/crypto_cpp.mkti", argText || "360288");
+      break;
+    }
+
+    case "/vault": {
+      reply = await mukti.call(
+        "src/handlers/vault_rust.mkti",
+        JSON.stringify({ mode: "inspect", input: argText || "MukutistSh#2026!" })
+      );
+      break;
+    }
+
+    case "/passwd": {
+      const length = parseInt(argText, 10) || 20;
+      reply = await mukti.call(
+        "src/handlers/vault_rust.mkti",
+        JSON.stringify({ mode: "passwd", length })
+      );
+      break;
+    }
+
+    case "/quest":
+    case "/gacha": {
+      const mode = cmd === "/gacha" ? "gacha" : "quest";
+      const gameRes = await mukti.call("src/handlers/game_lua.mkti", mode, username);
+      await queryDb({
+        action: "reward",
+        user_id: userId,
+        username,
+        xp_delta: gameRes.xp_delta || 0,
+        gold_delta: gameRes.gold_delta || 0
+      });
+      reply = gameRes;
+      break;
+    }
+
+    case "/uuid": {
+      reply = await mukti.call("src/handlers/net_go.mkti", "uuid");
+      break;
+    }
+
+    case "/netcheck": {
+      const urls = argText ? argText.split(/\s+/) : [];
+      reply = await mukti.call("src/handlers/net_go.mkti", "netcheck", ...urls);
+      break;
+    }
+
+    case "/me": {
+      const p = await queryDb({ action: "profile", user_id: userId, username });
+      const u = p.profile || profile;
+      reply = {
+        engine: "@sql (SQLite Persistent DB)",
+        text: [
+          `👤 *Profil @${u.username}*`,
+          `• Level: *Lv.${u.level}* (\`${u.xp} XP\`)`,
+          `• Gold: \`${u.gold} 🪙\``,
+          `• Total Command: \`${u.commands_run}x\``
+        ].join("\n")
+      };
+      break;
+    }
+
+    case "/top": {
+      const lb = (dbTrack.leaderboard || []) as Array<any>;
+      const lines = lb.map(
+        (u, idx) => `${idx + 1}. *@${u.username}* — Lv.${u.level} (\`${u.xp} XP\`, \`${u.gold} Gold\`)`
+      );
+      reply = {
+        engine: "@sql (SQLite Leaderboard)",
+        text: `🏆 *Top Polyglot Leaderboard*\n${lines.join("\n") || "Belum ada data."}`
+      };
+      break;
+    }
+
+    case "/note": {
+      const [sub, ...noteRest] = restTokens;
+      const subCmd = (sub || "list").toLowerCase();
+      if (subCmd === "add" && noteRest.length > 0) {
+        const updated = await queryDb({
+          action: "note_add",
+          user_id: userId,
+          username,
+          text: noteRest.join(" ")
+        });
+        const latestNote = (updated.notes || [])[0];
+        reply = {
+          engine: "@sql (SQLite Notes)",
+          text: `📝 Catatan *#${latestNote?.id ?? 1}* tersimpan: \`${noteRest.join(" ")}\``
+        };
+      } else if (subCmd === "del" && noteRest[0]) {
+        await queryDb({
+          action: "note_del",
+          user_id: userId,
+          username,
+          note_id: parseInt(noteRest[0], 10) || 0
+        });
+        reply = {
+          engine: "@sql (SQLite Notes)",
+          text: `🗑️ Catatan \`#${noteRest[0]}\` dihapus.`
+        };
+      } else {
+        const notes = (dbTrack.notes || []) as Array<any>;
+        const list = notes.length
+          ? notes.map(n => `• \`#${n.id}\` — ${n.content}`).join("\n")
+          : "_Belum ada catatan. Ketik `/note add <isi catatan>`_";
+        reply = {
+          engine: "@sql (SQLite Notes)",
+          text: `📒 *Daftar Catatan @${username}*\n${list}`
+        };
+      }
+      break;
+    }
+
+    case "/chart": {
+      const statsJson = JSON.stringify(dbTrack.cmd_stats || []);
+      reply = await mukti.call("src/handlers/chart_node.mkti", statsJson);
+      break;
+    }
+
+    case "/sys": {
+      reply = await mukti.call("src/handlers/ops_sh.mkti", "sys");
+      break;
+    }
+
+    case "/backup": {
+      reply = await mukti.call("src/handlers/ops_sh.mkti", "backup");
+      break;
+    }
+
+    default: {
+      reply = {
+        engine: "@ts (Router)",
+        text: `❓ Command \`${cmd}\` tidak dikenali. Ketik \`/help\` untuk daftar fitur 10-bahasa.`
+      };
+      break;
+    }
+  }
+
+  if (reply.image_path) {
+    reply.image_url = "/media/" + path.basename(reply.image_path);
+  }
+  if (reply.file_path) {
+    reply.file_url = "/media/" + path.basename(reply.file_path);
+  }
+  reply.wall_ms = Number((performance.now() - t0).toFixed(1));
+  return reply;
+}
+
+function startWebSimulator(port: number, telegramActive: boolean): http.Server {
+  const mediaRoot = path.join(process.cwd(), ".mukti", "media");
+  fs.mkdirSync(mediaRoot, { recursive: true });
+
+  const server = http.createServer(async (req, res) => {
+    const urlObj = new URL(req.url || "/", `http://127.0.0.1:${port}`);
+
+    if (req.method === "GET" && urlObj.pathname === "/") {
+      const html = fs.readFileSync(path.join(process.cwd(), "public", "index.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === "GET" && urlObj.pathname === "/api/status") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        bot_name: mukti.env("BOT_NAME", "OmniTeleBot"),
+        telegram_live: telegramActive,
+        languages: ["TypeScript", "Node.js", "Python", "C11", "C++20", "Rust", "Go", "SQLite", "LuaJIT", "Bash"]
+      }));
+      return;
+    }
+
+    if (req.method === "GET" && urlObj.pathname.startsWith("/media/")) {
+      const safeName = path.basename(urlObj.pathname);
+      const target = path.join(mediaRoot, safeName);
+      if (!fs.existsSync(target)) {
+        res.writeHead(404);
+        res.end("Not found");
+        return;
+      }
+      const ext = path.extname(safeName).toLowerCase();
+      const mime = ext === ".png" ? "image/png" : ext === ".bmp" ? "image/bmp" : "application/octet-stream";
+      res.writeHead(200, { "Content-Type": mime });
+      fs.createReadStream(target).pipe(res);
+      return;
+    }
+
+    if (req.method === "POST" && urlObj.pathname === "/api/chat") {
+      let body = "";
+      req.on("data", chunk => { body += chunk; });
+      req.on("end", async () => {
+        try {
+          const parsed = JSON.parse(body || "{}");
+          const reply = await dispatchCommand(
+            String(parsed.user_id || "777001"),
+            String(parsed.username || "mukti"),
+            String(parsed.message || "/help")
+          );
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(reply));
+        } catch (err: any) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: String(err?.message || err) }));
+        }
+      });
+      return;
+    }
+
+    res.writeHead(404);
+    res.end("Not Found");
+  });
+
+  server.listen(port, "127.0.0.1", () => {
+    mukti.log(`Telegram Web Simulator & Admin Console listening on http://127.0.0.1:${port}`);
+  });
+  return server;
+}
+
+async function startTelegramPolling(token: string): Promise<void> {
+  const bot = new Bot(token);
+
+  const menuKeyboard = new InlineKeyboard()
+    .text("🪪 Status Card", "cmd:/card")
+    .text("🌀 Fractal C11", "cmd:/fractal seahorse")
+    .row()
+    .text("⚔️ Quest RPG", "cmd:/quest")
+    .text("🎰 Gacha", "cmd:/gacha")
+    .text("🏆 Top XP", "cmd:/top")
+    .row()
+    .text("🔐 Gen Password", "cmd:/passwd 20")
+    .text("🖥️ Server Info", "cmd:/sys");
+
+  async function sendBotReply(ctx: any, reply: BotReply, includeMenu = false): Promise<void> {
+    const caption = `${reply.text}\n\n⚡ _${reply.engine} • ${reply.wall_ms} ms_`;
+    const extra: Record<string, unknown> = { parse_mode: "Markdown" };
+    if (includeMenu) extra.reply_markup = menuKeyboard;
+
+    if (reply.image_path && fs.existsSync(reply.image_path)) {
+      await ctx.replyWithPhoto(new InputFile(reply.image_path), {
+        caption,
+        parse_mode: "Markdown",
+        ...(includeMenu ? { reply_markup: menuKeyboard } : {})
+      });
+      return;
+    }
+    if (reply.file_path && fs.existsSync(reply.file_path)) {
+      await ctx.replyWithDocument(new InputFile(reply.file_path), {
+        caption,
+        parse_mode: "Markdown"
+      });
+      return;
+    }
+    await ctx.reply(caption, extra);
+  }
+
+  bot.on("callback_query:data", async (ctx) => {
+    const data = ctx.callbackQuery.data || "";
+    if (data.startsWith("cmd:")) {
+      await ctx.answerCallbackQuery();
+      const user = ctx.from;
+      const reply = await dispatchCommand(
+        String(user.id),
+        user.username || user.first_name || "user",
+        data.slice(4)
+      );
+      await sendBotReply(ctx, reply, false);
+    }
+  });
+
+  bot.on("message:text", async (ctx) => {
+    const user = ctx.from;
+    const text = ctx.message.text;
+    const reply = await dispatchCommand(
+      String(user.id),
+      user.username || user.first_name || "user",
+      text
+    );
+    const isStart = text.startsWith("/start") || text.startsWith("/help");
+    await sendBotReply(ctx, reply, isStart);
+  });
+
+  bot.catch((err) => {
+    console.error("[Telegram Error]", err.message);
+  });
+
+  mukti.log("Connecting live to Telegram Bot API via grammY...");
+  await bot.start({
+    onStart: (info) => {
+      mukti.log(`Telegram Bot @${info.username} is LIVE!`);
+    }
+  });
+}
+
+// Entrypoint handling: CLI `--cmd "..."` mode vs Server/Telegram mode
+const cliArgs = mukti.args() as string[];
+const cmdFlagIdx = cliArgs.indexOf("--cmd");
+
+if (cmdFlagIdx !== -1 && cliArgs[cmdFlagIdx + 1]) {
+  const res = await dispatchCommand("9001", "mukti_cli", cliArgs[cmdFlagIdx + 1]);
+  mukti.emit(res);
+} else {
+  mukti.log("Pre-warming compiled C11, C++20, Rust Cargo, and Go handlers...");
+  prewarmCompiledHandlers();
+
+  const port = parseInt((cliArgs[0] && /^\d+$/.test(cliArgs[0]) ? cliArgs[0] : mukti.env("SIMULATOR_PORT", "8095")) as string, 10) || 8095;
+  const token = ((mukti.env("TELEGRAM_BOT_TOKEN", "") as string) || "").trim();
+
+  startWebSimulator(port, Boolean(token));
+
+  if (token) {
+    await startTelegramPolling(token);
+  } else {
+    mukti.log("TELEGRAM_BOT_TOKEN is empty in .env -> running in Local Web Chat Simulator mode.");
+    mukti.log("Set TELEGRAM_BOT_TOKEN in .env anytime to also connect live to @BotFather Telegram!");
+  }
+}
+@end

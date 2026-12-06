@@ -1,0 +1,31 @@
+{
+  "name": "omni-telebot",
+  "version": "0.1.0",
+  "description": "10-Language Full-Featured Telegram Bot & Local Web Chat Simulator powered by MukutistSh",
+  "engine": "mukutistsh",
+  "entry": "src/main.mkti",
+  "languages": {
+    "ts": { "required": true },
+    "node": { "required": true },
+    "python": { "required": true },
+    "c": { "required": true },
+    "cpp": { "required": true },
+    "rust": { "required": true },
+    "go": { "required": true },
+    "sql": { "required": true },
+    "lua": { "required": true },
+    "sh": { "required": true }
+  },
+  "dependencies": {},
+  "scripts": {
+    "start": "run src/main.mkti",
+    "build": "build src/main.mkti",
+    "test": "check src/main.mkti"
+  },
+  "settings": {
+    "parallel": false,
+    "cache": true,
+    "stop_on_error": true,
+    "timeout_secs": 0
+  }
+}

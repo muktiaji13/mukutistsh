@@ -1,0 +1,93 @@
+@cpp
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+#include "mukti.hpp"
+
+static std::string json_escape(const std::string &s) {
+    std::ostringstream o;
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': o << "\\\""; break;
+            case '\\': o << "\\\\"; break;
+            case '\n': o << "\\n"; break;
+            default: o << static_cast<char>(c);
+        }
+    }
+    return o.str();
+}
+
+/* Extract first positive integer from raw JSON args, or fallback */
+static uint64_t extract_u64(const std::string &raw, uint64_t fallback) {
+    std::string digits;
+    for (char ch : raw) {
+        if (ch >= '0' && ch <= '9') digits.push_back(ch);
+        else if (!digits.empty()) break;
+    }
+    if (digits.empty()) return fallback;
+    try {
+        uint64_t v = std::stoull(digits);
+        return std::clamp<uint64_t>(v, 2ULL, 1000000000000ULL);
+    } catch (...) {
+        return fallback;
+    }
+}
+
+int main() {
+    auto t0 = std::chrono::steady_clock::now();
+    uint64_t n = extract_u64(mukti::args_raw(), 360288ULL);
+    uint64_t rem = n;
+
+    std::vector<std::pair<uint64_t, int>> factors;
+    for (uint64_t d = 2; d * d <= rem; ++d) {
+        if (rem % d == 0) {
+            int exp = 0;
+            while (rem % d == 0) {
+                rem /= d;
+                ++exp;
+            }
+            factors.emplace_back(d, exp);
+        }
+    }
+    if (rem > 1) factors.emplace_back(rem, 1);
+
+    uint64_t divisor_count = 1;
+    uint64_t phi = n;
+    std::ostringstream expr;
+    for (size_t i = 0; i < factors.size(); ++i) {
+        auto [p, e] = factors[i];
+        divisor_count *= static_cast<uint64_t>(e + 1);
+        phi = (phi / p) * (p - 1);
+        if (i > 0) expr << " × ";
+        expr << p;
+        if (e > 1) expr << "^" << e;
+    }
+
+    bool is_prime = (factors.size() == 1 && factors[0].second == 1);
+    auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - t0
+    ).count();
+
+    std::ostringstream msg;
+    msg << "🧮 *C++20 Number Theory Analyzer*\n"
+        << "• Input `n`: `" << n << "`\n"
+        << "• Faktorisasi Prima: `" << expr.str() << "`\n"
+        << "• Status: *" << (is_prime ? "Bilangan Prima" : "Bilangan Komposit") << "*\n"
+        << "• Jumlah Pembagi τ(n): `" << divisor_count << "`\n"
+        << "• Euler Totient φ(n): `" << phi << "`\n"
+        << "_Dihitung native C++20 dalam " << us << " µs_";
+
+    std::ostringstream out;
+    out << "{\"engine\":\"@cpp (C++20 STL)\",\"elapsed_us\":" << us
+        << ",\"n\":" << n << ",\"is_prime\":" << (is_prime ? "true" : "false")
+        << ",\"text\":\"" << json_escape(msg.str()) << "\"}";
+    mukti::emit_raw(out.str());
+    return 0;
+}
+@end

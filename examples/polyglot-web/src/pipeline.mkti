@@ -1,0 +1,109 @@
+# 5-Language Sequential IPC Pipeline (Python -> C -> Rust -> Node.js -> Go)
+
+@import lab-seed
+
+@c
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "mukti.h"
+
+int main(void) {
+    char *prev = mukti_input_raw();
+    const unsigned char *bytes = (const unsigned char *)(prev ? prev : "null");
+    uint64_t fnv = 14695981039346656037ULL;
+    for (size_t i = 0; bytes[i] != '\0'; i++) {
+        fnv ^= (uint64_t)bytes[i];
+        fnv *= 1099511628211ULL;
+    }
+
+    /* Strip trailing '}' from previous JSON object to append C's telemetry */
+    size_t len = strlen((const char *)bytes);
+    while (len > 0 && (bytes[len - 1] == '}' || bytes[len - 1] == ' ' || bytes[len - 1] == '\n')) {
+        len--;
+    }
+
+    char out[8192];
+    snprintf(
+        out,
+        sizeof(out),
+        "%.*s,\"c\":{\"feature\":\"Bitwise FNV-1a & Mandelbrot Core\",\"payload_fnv1a\":\"%016llx\",\"input_bytes\":%zu}}",
+        (int)len,
+        (const char *)bytes,
+        (unsigned long long)fnv,
+        strlen((const char *)bytes)
+    );
+    mukti_log("Computed 64-bit FNV-1a digest over Python IPC payload");
+    mukti_emit_raw(out);
+    mukti_free(prev);
+    return 0;
+}
+@end
+
+@rust
+fn main() {
+    let prev = mukti::input_raw();
+    let limit = 50_000usize;
+    let mut sieve = vec![true; limit + 1];
+    sieve[0] = false;
+    sieve[1] = false;
+    let mut p = 2usize;
+    while p * p <= limit {
+        if sieve[p] {
+            let mut m = p * p;
+            while m <= limit {
+                sieve[m] = false;
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let count = sieve.iter().filter(|&&b| b).count();
+    mukti::log(&format!("Counted {count} primes <= {limit}"));
+
+    let trimmed = prev.trim_end().trim_end_matches('}');
+    let next = format!(
+        "{trimmed},\"rust\":{{\"feature\":\"Memory-Safe Prime Sieve\",\"limit\":{limit},\"primes_found\":{count}}}}}"
+    );
+    mukti::emit_raw(&next);
+}
+@end
+
+@node
+const state = mukti.input() || {};
+state.steps = ["python", "c", "rust", "node"];
+state.node = {
+  feature: "SVG & Schema Aggregator",
+  summary_badge: `Py H=${state.python?.entropy_bits}b | C FNV=${state.c?.payload_fnv1a?.slice(0, 8)} | Rust π(50k)=${state.rust?.primes_found}`
+};
+mukti.log("Transformed 3-language state ->", state.node.summary_badge);
+mukti.emit(state);
+@end
+
+@go
+package main
+
+import (
+	"runtime"
+	"time"
+
+	"mukti_block/mukti"
+)
+
+func main() {
+	var state map[string]any
+	_ = mukti.Input(&state)
+	if state == nil {
+		state = map[string]any{}
+	}
+	state["steps"] = []string{"python", "c", "rust", "node", "go"}
+	state["go"] = map[string]any{
+		"feature":    "Concurrent Backend & Pipeline Verifier",
+		"go_version": runtime.Version(),
+		"num_cpu":    runtime.NumCPU(),
+		"verified_at": time.Now().UTC().Format(time.RFC3339),
+	}
+	mukti.Log("Verified complete 5-language IPC chain")
+	_ = mukti.Emit(state)
+}
+@end

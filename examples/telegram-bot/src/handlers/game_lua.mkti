@@ -1,0 +1,63 @@
+@lua
+local args = mukti.args()
+local mode = args[1] or "quest"
+local username = args[2] or "Adventurer"
+
+math.randomseed(os.time() + math.floor(os.clock() * 1000000))
+
+if mode == "gacha" then
+  local roll = math.random(1, 1000)
+  local tier, item, xp_bonus, gold_bonus
+  if roll >= 970 then
+    tier = "🌟 MYTHIC (3%)"
+    item = "Crown of Sovereign Rust"
+    xp_bonus = 120
+    gold_bonus = 300
+  elseif roll >= 850 then
+    tier = "🟣 LEGENDARY (12%)"
+    item = "Twin Blade of Coroutines"
+    xp_bonus = 65
+    gold_bonus = 140
+  elseif roll >= 600 then
+    tier = "🔵 EPIC (25%)"
+    item = "Amulet of Zero-Daemon"
+    xp_bonus = 35
+    gold_bonus = 60
+  else
+    tier = "🟢 RARE (60%)"
+    item = "Scroll of Polyglot Shell"
+    xp_bonus = 15
+    gold_bonus = 25
+  end
+
+  mukti.emit({
+    engine = "@lua (LuaJIT)",
+    xp_delta = xp_bonus,
+    gold_delta = gold_bonus,
+    text = string.format(
+      "🎰 *LuaJIT Gacha Pull — @%s*\n• Roll: `#%d/1000`\n• Tier: *%s*\n• Item: `%s`\n• Hadiah: `+%d XP` & `+%d Gold`!",
+      username, roll, tier, item, xp_bonus, gold_bonus
+    )
+  })
+else
+  local monsters = {
+    { name = "Memory Leak Hydra", hp = 180, xp = 45, gold = 55 },
+    { name = "Race-Condition Phantom", hp = 140, xp = 35, gold = 40 },
+    { name = "Null-Pointer Golem", hp = 210, xp = 60, gold = 80 },
+    { name = "Deadlock Wyvern", hp = 250, xp = 75, gold = 95 }
+  }
+  local m = monsters[math.random(1, #monsters)]
+  local crit = math.random(1, 100) > 65
+  local dmg = math.random(150, 290) + (crit and 90 or 0)
+
+  mukti.emit({
+    engine = "@lua (LuaJIT)",
+    xp_delta = m.xp,
+    gold_delta = m.gold,
+    text = string.format(
+      "⚔️ *LuaJIT Dungeon Quest — @%s*\n• Musuh: *%s* (`%d HP`)\n• Seranganmu: `%d DMG` %s\n• Hasil: *MENANG!* (`+%d XP`, `+%d Gold`)",
+      username, m.name, m.hp, dmg, crit and "💥 *(CRITICAL!)*" or "", m.xp, m.gold
+    )
+  })
+end
+@end

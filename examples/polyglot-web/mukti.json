@@ -1,0 +1,29 @@
+{
+  "name": "polyglot-web-lab",
+  "version": "0.1.0",
+  "description": "Interactive 5-language web studio orchestrated by MukutistSh",
+  "engine": "mukutistsh",
+  "entry": "src/main.mkti",
+  "languages": {
+    "python": { "required": true },
+    "c": { "required": true },
+    "rust": { "required": true },
+    "node": { "required": true },
+    "go": { "required": true }
+  },
+  "dependencies": {
+    "lab-seed": "./packages/lab-seed"
+  },
+  "scripts": {
+    "start": "run src/main.mkti",
+    "pipeline": "run src/pipeline.mkti",
+    "build": "build src/main.mkti",
+    "test": "check src/main.mkti"
+  },
+  "settings": {
+    "parallel": false,
+    "cache": true,
+    "stop_on_error": true,
+    "timeout_secs": 0
+  }
+}

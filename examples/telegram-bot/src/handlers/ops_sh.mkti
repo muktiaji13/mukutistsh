@@ -1,0 +1,26 @@
+@sh
+MODE="${1:-sys}"
+# Read first JSON arg cleanly if passed via MUKTI_ARGS_JSON
+if echo "$MUKTI_ARGS_JSON" | grep -q '"backup"'; then
+  MODE="backup"
+fi
+
+mkdir -p .mukti/media
+
+if [ "$MODE" = "backup" ]; then
+  DB_FILE=".mukti/telebot.db"
+  OUT_ZIP=".mukti/media/telebot_backup.zip"
+  if [ ! -f "$DB_FILE" ]; then
+    touch "$DB_FILE"
+  fi
+  "${MUKTI_BIN:-mksh}" compress "$DB_FILE" -o "$OUT_ZIP" >/dev/null
+  HASH_LINE="$("${MUKTI_BIN:-mksh}" hash "$OUT_ZIP" | awk '{print $1}')"
+  SIZE_B="$(wc -c < "$OUT_ZIP" | tr -d ' ')"
+  mukti_emit "{\"engine\":\"@sh (Bash + mksh compress/hash)\",\"file_path\":\"$OUT_ZIP\",\"text\":\"📦 *Database Backup Selesai!*\\n• File: \`$OUT_ZIP\` (\`$SIZE_B bytes\`)\\n• SHA-256: \`$HASH_LINE\`\"}"
+else
+  KERNEL="$(uname -sr 2>/dev/null || echo Linux)"
+  UPTIME_STR="$(uptime -p 2>/dev/null || echo 'up')"
+  DISK_STR="$(df -h . 2>/dev/null | awk 'NR==2 {print $3 \" / \" $2 \" (\" $5 \")\"}')"
+  mukti_emit "{\"engine\":\"@sh (Bash Ops)\",\"text\":\"🖥️ *Server Telemetry (@sh)*\\n• Kernel: \`$KERNEL\`\\n• Uptime: \`$UPTIME_STR\`\\n• Disk: \`$DISK_STR\`\"}"
+fi
+@end

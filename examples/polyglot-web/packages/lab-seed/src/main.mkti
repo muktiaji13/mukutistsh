@@ -1,0 +1,28 @@
+@python
+import math
+import statistics
+import time
+from collections import Counter
+
+t0 = time.perf_counter()
+sample_text = "MukutistSh unifies Python C Rust Node and Go inside one lightweight polyglot toolkit"
+samples = [14.2, 28.5, 19.0, 42.8, 31.4, 25.6, 38.9, 51.2]
+
+freq = Counter(sample_text.lower())
+length = len(sample_text)
+entropy = -sum((c / length) * math.log2(c / length) for c in freq.values())
+elapsed_ms = round((time.perf_counter() - t0) * 1000, 3)
+
+mukti.log(f"Seeded statistical dataset (entropy={entropy:.2f} bits)")
+mukti.emit({
+    "steps": ["python"],
+    "python": {
+        "feature": "Statistical & Shannon Entropy Engine",
+        "entropy_bits": round(entropy, 4),
+        "mean": round(statistics.mean(samples), 3),
+        "median": round(statistics.median(samples), 3),
+        "stdev": round(statistics.stdev(samples), 3),
+        "elapsed_ms": elapsed_ms
+    }
+})
+@end

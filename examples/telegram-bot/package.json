@@ -1,0 +1,10 @@
+{
+  "name": "omni-telebot-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "grammy": "^1.30.0",
+    "qrcode": "^1.5.4"
+  }
+}

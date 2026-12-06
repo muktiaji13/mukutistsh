@@ -1,0 +1,115 @@
+@rust
+use std::time::Instant;
+
+fn parse_limit(raw: &str) -> usize {
+    let mut digits = String::new();
+    for ch in raw.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else if !digits.is_empty() {
+            break;
+        }
+    }
+    digits
+        .parse::<usize>()
+        .unwrap_or(100_000)
+        .clamp(20, 500_000)
+}
+
+fn collatz_steps(mut n: u64) -> (u32, u64) {
+    let mut steps = 0u32;
+    let mut peak = n;
+    while n > 1 {
+        if n % 2 == 0 {
+            n /= 2;
+        } else {
+            n = n.saturating_mul(3).saturating_add(1);
+            if n > peak {
+                peak = n;
+            }
+        }
+        steps += 1;
+    }
+    (steps, peak)
+}
+
+fn main() {
+    let limit = parse_limit(&mukti::args_raw());
+    let started = Instant::now();
+
+    let mut is_prime = vec![true; limit + 1];
+    is_prime[0] = false;
+    is_prime[1] = false;
+    let mut p = 2usize;
+    while p * p <= limit {
+        if is_prime[p] {
+            let mut multiple = p * p;
+            while multiple <= limit {
+                is_prime[multiple] = false;
+                multiple += p;
+            }
+        }
+        p += 1;
+    }
+
+    let mut prime_count = 0usize;
+    let mut prime_sum = 0u64;
+    let mut twin_primes = 0usize;
+    let mut top_primes = Vec::with_capacity(6);
+
+    for i in 2..=limit {
+        if is_prime[i] {
+            prime_count += 1;
+            prime_sum += i as u64;
+            if i >= 5 && is_prime[i - 2] {
+                twin_primes += 1;
+            }
+        }
+    }
+    for i in (2..=limit).rev() {
+        if is_prime[i] {
+            top_primes.push(i);
+            if top_primes.len() == 6 {
+                break;
+            }
+        }
+    }
+    top_primes.reverse();
+
+    let collatz_cap = limit.min(100_000) as u64;
+    let mut best_start = 1u64;
+    let mut best_steps = 0u32;
+    let mut best_peak = 1u64;
+    for k in 1..=collatz_cap {
+        let (st, pk) = collatz_steps(k);
+        if st > best_steps {
+            best_steps = st;
+            best_start = k;
+            best_peak = pk;
+        }
+    }
+
+    let elapsed_us = started.elapsed().as_micros();
+    let primes_json: Vec<String> = top_primes.iter().map(|v| v.to_string()).collect();
+
+    let out = format!(
+        concat!(
+            "{{\"language\":\"Rust\",\"limit\":{},\"prime_count\":{},",
+            "\"prime_sum\":{},\"twin_primes\":{},\"largest_primes\":[{}],",
+            "\"collatz_limit\":{},\"collatz_champion\":{},\"collatz_steps\":{},",
+            "\"collatz_peak\":{},\"elapsed_us\":{}}}"
+        ),
+        limit,
+        prime_count,
+        prime_sum,
+        twin_primes,
+        primes_json.join(","),
+        collatz_cap,
+        best_start,
+        best_steps,
+        best_peak,
+        elapsed_us
+    );
+    mukti::emit_raw(&out);
+}
+@end

@@ -1,0 +1,120 @@
+@c
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "mukti.h"
+
+/* Write an uncompressed 24-bit BMP image cleanly without external C libs */
+static int write_bmp(const char *path, int w, int h, const unsigned char *rgb) {
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return -1;
+    int row_stride = (w * 3 + 3) & ~3;
+    uint32_t data_size = (uint32_t)(row_stride * h);
+    uint32_t file_size = 54U + data_size;
+
+    unsigned char header[54] = {0};
+    header[0] = 'B'; header[1] = 'M';
+    memcpy(header + 2, &file_size, 4);
+    uint32_t offset = 54; memcpy(header + 10, &offset, 4);
+    uint32_t dib = 40; memcpy(header + 14, &dib, 4);
+    int32_t bw = w, bh = -h; /* top-down */
+    memcpy(header + 18, &bw, 4);
+    memcpy(header + 22, &bh, 4);
+    uint16_t planes = 1, bpp = 24;
+    memcpy(header + 26, &planes, 2);
+    memcpy(header + 28, &bpp, 2);
+    memcpy(header + 34, &data_size, 4);
+    fwrite(header, 1, 54, fp);
+
+    unsigned char *row = (unsigned char *)calloc(1, (size_t)row_stride);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const unsigned char *p = rgb + (y * w + x) * 3;
+            row[x * 3 + 0] = p[2];
+            row[x * 3 + 1] = p[1];
+            row[x * 3 + 2] = p[0];
+        }
+        fwrite(row, 1, (size_t)row_stride, fp);
+    }
+    free(row);
+    fclose(fp);
+    return 0;
+}
+
+int main(void) {
+    const char *raw = mukti_args_raw();
+    const char *preset = "seahorse";
+    if (strstr(raw, "julia")) preset = "julia";
+    else if (strstr(raw, "elephant")) preset = "elephant";
+    else if (strstr(raw, "overview")) preset = "overview";
+
+    double cx = -0.745, cy = 0.113, zoom = 18.0;
+    int is_julia = 0;
+    if (strcmp(preset, "overview") == 0) { cx = -0.65; cy = 0.0; zoom = 1.25; }
+    else if (strcmp(preset, "elephant") == 0) { cx = 0.285; cy = 0.01; zoom = 16.0; }
+    else if (strcmp(preset, "julia") == 0) { is_julia = 1; cx = 0.0; cy = 0.0; zoom = 1.3; }
+
+    const int W = 640, H = 400, MAX_IT = 120;
+    unsigned char *rgb = (unsigned char *)malloc((size_t)(W * H * 3));
+    clock_t t0 = clock();
+
+    double span_x = 3.2 / zoom;
+    double span_y = 2.0 / zoom;
+
+    for (int y = 0; y < H; y++) {
+        double y0 = cy + ((double)y / (double)(H - 1) - 0.5) * span_y;
+        for (int x = 0; x < W; x++) {
+            double x0 = cx + ((double)x / (double)(W - 1) - 0.5) * span_x;
+            double zr = is_julia ? x0 : 0.0;
+            double zi = is_julia ? y0 : 0.0;
+            double cr = is_julia ? -0.70176 : x0;
+            double ci = is_julia ? -0.3842 : y0;
+            int iter = 0;
+            while (zr * zr + zi * zi <= 4.0 && iter < MAX_IT) {
+                double tmp = zr * zr - zi * zi + cr;
+                zi = 2.0 * zr * zi + ci;
+                zr = tmp;
+                iter++;
+            }
+            unsigned char *px = rgb + (y * W + x) * 3;
+            if (iter == MAX_IT) {
+                px[0] = 6; px[1] = 10; px[2] = 24;
+            } else {
+                double t = (double)iter / (double)MAX_IT;
+                px[0] = (unsigned char)(9.0 * (1.0 - t) * t * t * t * 255.0);
+                px[1] = (unsigned char)(15.0 * (1.0 - t) * (1.0 - t) * t * t * 255.0);
+                px[2] = (unsigned char)(8.5 * (1.0 - t) * (1.0 - t) * (1.0 - t) * t * 255.0 + 40.0 * sqrt(t));
+            }
+        }
+    }
+
+    double compute_ms = ((double)(clock() - t0) * 1000.0) / (double)CLOCKS_PER_SEC;
+
+    const char *bmp_path = ".mukti/media/fractal_raw.bmp";
+    const char *png_path = ".mukti/media/fractal_out.png";
+    system("mkdir -p .mukti/media");
+    write_bmp(bmp_path, W, H, rgb);
+    free(rgb);
+
+    const char *bin = mukti_env("MUKTI_BIN");
+    if (!bin || !*bin) bin = "mksh";
+    char cmd[1024];
+    snprintf(cmd, sizeof(cmd), "\"%s\" image compress \"%s\" -o \"%s\" >/dev/null 2>&1", bin, bmp_path, png_path);
+    int rc = system(cmd);
+    const char *final_img = (rc == 0) ? png_path : bmp_path;
+
+    char json[1024];
+    snprintf(
+        json,
+        sizeof(json),
+        "{\"engine\":\"@c (C11 -O2 + mksh image)\",\"elapsed_ms\":%.2f,\"image_path\":\"%s\","
+        "\"text\":\"🌀 *Fractal Rendered (%s)* — `640x400` piksel dihitung native C11 dalam `%.2f ms`!\"}",
+        compute_ms, final_img, preset, compute_ms
+    );
+    mukti_emit_raw(json);
+    return 0;
+}
+@end

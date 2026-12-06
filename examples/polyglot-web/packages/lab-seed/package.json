@@ -1,0 +1,12 @@
+{
+  "name": "lab-seed",
+  "version": "0.1.0",
+  "description": "Python statistical & entropy seed generator for Polyglot Web Lab",
+  "author": "Mukutist",
+  "license": "MIT",
+  "main": "src/main.mkti",
+  "dependencies": {},
+  "runtime": {
+    "python": true
+  }
+}

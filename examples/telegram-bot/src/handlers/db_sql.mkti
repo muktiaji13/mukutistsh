@@ -1,0 +1,90 @@
+@sql
+-- db: .mukti/telebot.db
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0,
+    gold INTEGER NOT NULL DEFAULT 100,
+    commands_run INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS cmd_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cmd TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TEMP VIEW _req AS
+SELECT
+    json_extract(json_extract(raw, '$[0]'), '$.action') AS action,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.user_id'), '1001') AS uid,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.username'), 'user') AS uname,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.cmd'), '/start') AS cmd,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.xp_delta'), 10) AS xp_delta,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.gold_delta'), 0) AS gold_delta,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.text'), '') AS note_text,
+    COALESCE(json_extract(json_extract(raw, '$[0]'), '$.note_id'), 0) AS note_id
+FROM _mukti_args;
+
+INSERT INTO users (user_id, username, xp, gold, commands_run, updated_at)
+SELECT uid, uname, xp_delta, 100 + gold_delta, CASE WHEN action = 'track' THEN 1 ELSE 0 END, datetime('now')
+FROM _req WHERE action IN ('track', 'reward', 'profile')
+ON CONFLICT(user_id) DO UPDATE SET
+    username = excluded.username,
+    xp = users.xp + CASE WHEN (SELECT action FROM _req) IN ('track', 'reward') THEN (SELECT xp_delta FROM _req) ELSE 0 END,
+    gold = MAX(0, users.gold + CASE WHEN (SELECT action FROM _req) IN ('track', 'reward') THEN (SELECT gold_delta FROM _req) ELSE 0 END),
+    commands_run = users.commands_run + CASE WHEN (SELECT action FROM _req) = 'track' THEN 1 ELSE 0 END,
+    updated_at = datetime('now');
+
+INSERT INTO cmd_logs (cmd, user_id)
+SELECT cmd, uid FROM _req WHERE action = 'track';
+
+INSERT INTO notes (user_id, content)
+SELECT uid, note_text FROM _req WHERE action = 'note_add' AND length(trim(note_text)) > 0;
+
+DELETE FROM notes
+WHERE id = (SELECT CAST(note_id AS INTEGER) FROM _req WHERE action = 'note_del')
+  AND user_id = (SELECT uid FROM _req);
+
+SELECT json_object(
+    'action', (SELECT action FROM _req),
+    'profile', json(COALESCE((
+        SELECT json_object(
+            'user_id', u.user_id,
+            'username', u.username,
+            'xp', u.xp,
+            'level', (u.xp / 50) + 1,
+            'gold', u.gold,
+            'commands_run', u.commands_run
+        )
+        FROM users u WHERE u.user_id = (SELECT uid FROM _req)
+    ), '{}')),
+    'leaderboard', json(COALESCE((
+        SELECT json_group_array(json_object(
+            'username', username,
+            'xp', xp,
+            'level', (xp / 50) + 1,
+            'gold', gold,
+            'commands_run', commands_run
+        ))
+        FROM (SELECT * FROM users ORDER BY xp DESC LIMIT 8)
+    ), '[]')),
+    'notes', json(COALESCE((
+        SELECT json_group_array(json_object('id', id, 'content', content, 'created_at', created_at))
+        FROM (SELECT * FROM notes WHERE user_id = (SELECT uid FROM _req) ORDER BY id DESC LIMIT 10)
+    ), '[]')),
+    'cmd_stats', json(COALESCE((
+        SELECT json_group_array(json_object('label', cmd, 'value', cnt))
+        FROM (SELECT cmd, COUNT(*) AS cnt FROM cmd_logs GROUP BY cmd ORDER BY cnt DESC LIMIT 6)
+    ), '[]'))
+) AS payload;
+@end

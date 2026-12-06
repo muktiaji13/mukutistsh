@@ -1,0 +1,11 @@
+# Simple hello world multi-language MukutistSh script
+
+@python
+print("Hello from Python!")
+mukti.emit({"greeting": "hello", "from": "python"})
+@end
+
+@node
+const msg = mukti.input();
+console.log("Hello from Node! Received:", JSON.stringify(msg));
+@end

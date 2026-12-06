@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniTeleBot — 10-Language Telegram Bot Simulator</title>
+  <style>
+    :root {
+      --bg: #0e1621;
+      --sidebar: #17212b;
+      --header: #17212b;
+      --bubble-in: #182533;
+      --bubble-out: #2b5278;
+      --border: #242f3d;
+      --text: #f5f5f5;
+      --muted: #7f91a4;
+      --accent: #5288c1;
+      --green: #4ade80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; height: 100vh; display: flex;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); overflow: hidden;
+    }
+    aside {
+      width: 310px; background: var(--sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 18px; gap: 14px; overflow-y: auto;
+    }
+    @media (max-width: 780px) { aside { display: none; } }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 1.05rem;
+    }
+    .status-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); margin-right: 5px;
+    }
+    .group-label {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin-top: 6px; font-weight: 700;
+    }
+    .cmd-btn {
+      width: 100%; text-align: left; background: #1e2c3a; color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
+      cursor: pointer; font-size: 0.82rem; display: flex; justify-content: space-between;
+      align-items: center; transition: background 0.15s;
+    }
+    .cmd-btn:hover { background: #263849; }
+    .lang-tag {
+      font-size: 0.68rem; padding: 2px 7px; border-radius: 999px;
+      background: #0e1621; color: #38bdf8; font-family: monospace;
+    }
+
+    main { flex: 1; display: flex; flex-direction: column; height: 100vh; }
+    header {
+      padding: 13px 20px; background: var(--header); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .mode-pill {
+      font-size: 0.75rem; padding: 4px 10px; border-radius: 999px;
+      background: #1e2c3a; color: #93c5fd; border: 1px solid #2b5278;
+    }
+    #chat {
+      flex: 1; overflow-y: auto; padding: 20px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .msg {
+      max-width: 76%; padding: 11px 14px; border-radius: 14px;
+      font-size: 0.9rem; line-height: 1.48; word-wrap: break-word;
+    }
+    .msg.user {
+      align-self: flex-end; background: var(--bubble-out);
+      border-bottom-right-radius: 4px;
+    }
+    .msg.bot {
+      align-self: flex-start; background: var(--bubble-in);
+      border: 1px solid var(--border); border-bottom-left-radius: 4px;
+    }
+    .msg img {
+      max-width: 100%; border-radius: 10px; margin-bottom: 8px; display: block;
+      border: 1px solid var(--border);
+    }
+    .msg code {
+      background: rgba(0, 0, 0, 0.3); padding: 2px 5px; border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem;
+    }
+    .meta-bar {
+      margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.07);
+      font-size: 0.73rem; color: #64b5f6; font-family: monospace;
+    }
+    .file-dl {
+      display: inline-block; margin-bottom: 8px; padding: 7px 12px;
+      background: #243447; border-radius: 8px; color: #7dd3fc; text-decoration: none;
+      font-size: 0.82rem; font-weight: 600;
+    }
+
+    form {
+      padding: 12px 18px; background: var(--header); border-top: 1px solid var(--border);
+      display: flex; gap: 10px;
+    }
+    input[type="text"] {
+      flex: 1; background: #0e1621; color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px 14px; font-size: 0.92rem; outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    button.send {
+      background: var(--accent); color: #fff; border: none;
+      border-radius: 10px; padding: 0 22px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="avatar">OT</div>
+      <div>
+        <div style="font-weight:700">OmniTeleBot</div>
+        <div style="font-size:0.78rem;color:var(--muted)"><span class="status-dot"></span>10 Languages Active</div>
+      </div>
+    </div>
+
+    <div class="group-label">Visual &amp; Media</div>
+    <button class="cmd-btn" onclick="sendCmd('/card Polyglot Architect')"><span>🪪 /card</span><span class="lang-tag">@python Pillow</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/fractal seahorse')"><span>🌀 /fractal seahorse</span><span class="lang-tag">@c C11</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/fractal julia')"><span>✨ /fractal julia</span><span class="lang-tag">@c C11</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/qr https://mukutist.sh')"><span>📱 /qr</span><span class="lang-tag">@ts qrcode</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/chart')"><span>📊 /chart</span><span class="lang-tag">@node SVG</span></button>
+
+    <div class="group-label">Security, Math &amp; Cloud</div>
+    <button class="cmd-btn" onclick="sendCmd('/vault RahasiaSultan#2026!')"><span>🛡️ /vault</span><span class="lang-tag">@rust sha2</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/passwd 24')"><span>🔐 /passwd 24</span><span class="lang-tag">@rust Cargo</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/factor 9876543210')"><span>🧮 /factor</span><span class="lang-tag">@cpp C++20</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/uuid')"><span>🆔 /uuid</span><span class="lang-tag">@go uuid</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/netcheck')"><span>🌐 /netcheck</span><span class="lang-tag">@go goroutine</span></button>
+
+    <div class="group-label">Database, RPG &amp; Ops</div>
+    <button class="cmd-btn" onclick="sendCmd('/quest')"><span>⚔️ /quest</span><span class="lang-tag">@lua LuaJIT</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/gacha')"><span>🎰 /gacha</span><span class="lang-tag">@lua LuaJIT</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/me')"><span>👤 /me</span><span class="lang-tag">@sql SQLite</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/top')"><span>🏆 /top</span><span class="lang-tag">@sql SQLite</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/note add Deploy bot ke VPS')"><span>📝 /note add</span><span class="lang-tag">@sql SQLite</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/sys')"><span>🖥️ /sys</span><span class="lang-tag">@sh Bash</span></button>
+    <button class="cmd-btn" onclick="sendCmd('/backup')"><span>📦 /backup</span><span class="lang-tag">@sh + mksh</span></button>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <strong>@OmniTeleBot</strong>
+        <span style="color:var(--muted);font-size:0.82rem;margin-left:8px">grammY + Pillow + C11 + C++20 + Rust Cargo + Go UUID + SQLite + LuaJIT</span>
+      </div>
+      <span class="mode-pill" id="mode-pill">Checking mode...</span>
+    </header>
+
+    <div id="chat"></div>
+
+    <form onsubmit="handleSubmit(event)">
+      <input id="msg-input" type="text" placeholder="Ketik command Telegram (misal /card, /fractal julia, /passwd 24, /quest)..." autocomplete="off" />
+      <button class="send" type="submit">Kirim</button>
+    </form>
+  </main>
+
+  <script>
+    const chatEl = document.getElementById('chat');
+    const inputEl = document.getElementById('msg-input');
+
+    function formatMd(s) {
+      return String(s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/\*([^*]+)\*/g, '<strong>$1</strong>')
+        .replace(/_([^_]+)_/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\n/g, '<br/>');
+    }
+
+    function appendBubble(role, html) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.innerHTML = html;
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    async function sendCmd(text) {
+      appendBubble('user', formatMd(text));
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: '777001', username: 'mukti', message: text })
+      });
+      const data = await r.json();
+      if (data.error) {
+        appendBubble('bot', `❌ Error: <code>${formatMd(data.error)}</code>`);
+        return;
+      }
+
+      let content = '';
+      if (data.image_url) {
+        content += `<img src="${data.image_url}?t=${Date.now()}" alt="bot media"/>`;
+      }
+      if (data.svg) {
+        content += `<div style="margin-bottom:8px">${data.svg}</div>`;
+      }
+      if (data.file_url) {
+        content += `<a class="file-dl" href="${data.file_url}" download>⬇️ Download Backup Archive (.zip)</a><br/>`;
+      }
+      content += formatMd(data.text || '');
+      content += `<div class="meta-bar">⚡ ${data.engine} • ${data.wall_ms} ms</div>`;
+      appendBubble('bot', content);
+    }
+
+    function handleSubmit(e) {
+      e.preventDefault();
+      const val = inputEl.value.trim();
+      if (!val) return;
+      inputEl.value = '';
+      sendCmd(val);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const st = await fetch('/api/status').then(r => r.json());
+      document.getElementById('mode-pill').textContent = st.telegram_live
+        ? '🟢 Live Telegram + Web Simulator'
+        : '🔵 Local Simulator (Set TELEGRAM_BOT_TOKEN for Live Telegram)';
+      sendCmd('/start');
+    });
+  </script>
+</body>
+</html>

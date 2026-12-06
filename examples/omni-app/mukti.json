@@ -1,0 +1,32 @@
+{
+  "name": "omnivault",
+  "version": "0.1.0",
+  "description": "10-Language Polyglot System Auditor & Installable PWA App",
+  "engine": "mukutistsh",
+  "entry": "src/main.mkti",
+  "languages": {
+    "sh": { "required": true },
+    "python": { "required": true },
+    "c": { "required": true },
+    "cpp": { "required": true },
+    "rust": { "required": true },
+    "sql": { "required": true },
+    "lua": { "required": true },
+    "ts": { "required": true },
+    "node": { "required": true },
+    "go": { "required": true }
+  },
+  "dependencies": {},
+  "scripts": {
+    "start": "run src/main.mkti",
+    "serve": "run src/main.mkti --serve",
+    "build": "build src/main.mkti",
+    "test": "check src/main.mkti"
+  },
+  "settings": {
+    "parallel": false,
+    "cache": true,
+    "stop_on_error": true,
+    "timeout_secs": 0
+  }
+}

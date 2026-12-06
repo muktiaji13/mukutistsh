@@ -1,0 +1,94 @@
+@go
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"mukti_block/mukti"
+)
+
+type probeResult struct {
+	Target  string  `json:"target"`
+	Status  string  `json:"status"`
+	Latency float64 `json:"latency_ms"`
+}
+
+func main() {
+	t0 := time.Now()
+	args := mukti.Args()
+	mode := "uuid"
+	if len(args) > 0 && args[0] != "" {
+		mode = args[0]
+	}
+
+	if mode == "netcheck" {
+		targets := args[1:]
+		if len(targets) == 0 {
+			targets = []string{"https://api.telegram.org", "https://github.com", "https://cloudflare.com"}
+		}
+		if len(targets) > 6 {
+			targets = targets[:6]
+		}
+
+		results := make([]probeResult, len(targets))
+		var wg sync.WaitGroup
+		client := &http.Client{Timeout: 4 * time.Second}
+
+		for i, rawURL := range targets {
+			url := rawURL
+			if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+				url = "https://" + url
+			}
+			wg.Add(1)
+			go func(idx int, u string) {
+				defer wg.Done()
+				start := time.Now()
+				resp, err := client.Get(u)
+				ms := float64(time.Since(start).Microseconds()) / 1000.0
+				if err != nil {
+					results[idx] = probeResult{Target: u, Status: "UNREACHABLE", Latency: ms}
+					return
+				}
+				_ = resp.Body.Close()
+				results[idx] = probeResult{Target: u, Status: fmt.Sprintf("HTTP %d", resp.StatusCode), Latency: ms}
+			}(i, url)
+		}
+		wg.Wait()
+
+		var sb strings.Builder
+		sb.WriteString("🌐 *Go Concurrent Network Prober*\n")
+		for _, r := range results {
+			sb.WriteString(fmt.Sprintf("• `%s` -> *%s* (`%.1f ms`)\n", r.Target, r.Status, r.Latency))
+		}
+		sb.WriteString(fmt.Sprintf("_Diperiksa paralel oleh %d goroutine Go_", len(targets)))
+
+		_ = mukti.Emit(map[string]any{
+			"engine":  "@go (goroutines + google/uuid)",
+			"results": results,
+			"text":    sb.String(),
+		})
+		return
+	}
+
+	// UUID v4 + v7 batch generator using external github.com/google/uuid module
+	v4 := uuid.NewString()
+	v7, _ := uuid.NewV7()
+	us := time.Since(t0).Microseconds()
+
+	text := fmt.Sprintf(
+		"🆔 *Go UUID Generator (`github.com/google/uuid`)*\n• UUIDv4 (Random): `%s`\n• UUIDv7 (Time-ordered): `%s`\n_Dibuat dalam %d µs_",
+		v4, v7.String(), us,
+	)
+	_ = mukti.Emit(map[string]any{
+		"engine": "@go (github.com/google/uuid)",
+		"uuid4":  v4,
+		"uuid7":  v7.String(),
+		"text":   text,
+	})
+}
+@end

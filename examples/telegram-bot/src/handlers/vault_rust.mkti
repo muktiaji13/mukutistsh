@@ -1,0 +1,127 @@
+@rust
+// cargo-deps: serde = { version = "1.0", features = ["derive"] }, serde_json = "1.0", sha2 = "0.10"
+use std::fs::File;
+use std::io::Read;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[derive(Deserialize, Default)]
+struct VaultReq {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    input: String,
+    #[serde(default)]
+    length: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct VaultResp {
+    engine: &'static str,
+    elapsed_us: u128,
+    sha256: String,
+    generated_secret: Option<String>,
+    entropy_bits: f64,
+    text: String,
+}
+
+fn generate_secret(len: usize) -> String {
+    const CHARSET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_";
+    let mut random_bytes = vec![0u8; len];
+    if let Ok(mut f) = File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut random_bytes);
+    } else {
+        for (i, b) in random_bytes.iter_mut().enumerate() {
+            *b = ((i as u64 * 6364136223846793005 + 1442695040888963407) >> 32) as u8;
+        }
+    }
+    random_bytes
+        .into_iter()
+        .map(|b| CHARSET[(b as usize) % CHARSET.len()] as char)
+        .collect()
+}
+
+fn estimate_entropy(s: &str) -> f64 {
+    let mut pool = 0u32;
+    if s.chars().any(|c| c.is_ascii_lowercase()) { pool += 26; }
+    if s.chars().any(|c| c.is_ascii_uppercase()) { pool += 26; }
+    if s.chars().any(|c| c.is_ascii_digit()) { pool += 10; }
+    if s.chars().any(|c| !c.is_ascii_alphanumeric()) { pool += 32; }
+    if pool == 0 { return 0.0; }
+    ((s.chars().count() as f64) * (pool as f64).log2() * 10.0).round() / 10.0
+}
+
+fn main() {
+    let t0 = Instant::now();
+    let args: Vec<String> = serde_json::from_str(&mukti::args_raw()).unwrap_or_default();
+    let req: VaultResp;
+
+    let parsed_req: VaultReq = args
+        .first()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+
+    if parsed_req.mode == "passwd" {
+        let len = parsed_req.length.unwrap_or(20).clamp(8, 64);
+        let secret = generate_secret(len);
+        let mut hasher = Sha256::new();
+        hasher.update(secret.as_bytes());
+        let sha = format!("{:x}", hasher.finalize());
+        let ent = estimate_entropy(&secret);
+        let us = t0.elapsed().as_micros();
+        let text = format!(
+            "🔐 *Rust Security Vault — Password Generator*\n\
+             • Secret (`{len}` chars): `{secret}`\n\
+             • Kekuatan Entropi: `{ent} bits`\n\
+             • SHA-256 Fingerprint: `{}`...\n\
+             _Dibuat dengan Rust + Cargo (`sha2`, `serde`) dalam {us} µs_",
+            &sha[..24]
+        );
+        req = VaultResp {
+            engine: "@rust (Cargo: sha2 + serde)",
+            elapsed_us: us,
+            sha256: sha,
+            generated_secret: Some(secret),
+            entropy_bits: ent,
+            text,
+        };
+    } else {
+        let target = if parsed_req.input.trim().is_empty() {
+            "MukutistSh-Polyglot-Vault".to_string()
+        } else {
+            parsed_req.input
+        };
+        let mut hasher = Sha256::new();
+        hasher.update(target.as_bytes());
+        let sha = format!("{:x}", hasher.finalize());
+        let ent = estimate_entropy(&target);
+        let strength = if ent >= 80.0 {
+            "Sangat Kuat (Military/Production)"
+        } else if ent >= 50.0 {
+            "Cukup Kuat"
+        } else {
+            "Lemah (Mudah di-brute-force)"
+        };
+        let us = t0.elapsed().as_micros();
+        let text = format!(
+            "🛡️ *Rust Cryptographic Inspector*\n\
+             • Input: `{target}`\n\
+             • SHA-256: `{sha}`\n\
+             • Estimasi Entropi: `{ent} bits` (*{strength}*)\n\
+             _Dihitung dengan Rust + Cargo (`sha2`, `serde`) dalam {us} µs_"
+        );
+        req = VaultResp {
+            engine: "@rust (Cargo: sha2 + serde)",
+            elapsed_us: us,
+            sha256: sha,
+            generated_secret: None,
+            entropy_bits: ent,
+            text,
+        };
+    }
+
+    mukti::emit_raw(&serde_json::to_string(&req).unwrap());
+}
+@end

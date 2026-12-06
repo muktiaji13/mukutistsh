@@ -1,0 +1,119 @@
+@c
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "mukti.h"
+
+static uint64_t fnv1a_64(const unsigned char *data, size_t len) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (size_t i = 0; i < len; i++) {
+        hash ^= (uint64_t)data[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+static uint32_t crc32_ieee(const unsigned char *data, size_t len) {
+    uint32_t crc = 0xFFFFFFFFU;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint32_t)data[i];
+        for (int b = 0; b < 8; b++) {
+            uint32_t mask = -(crc & 1U);
+            crc = (crc >> 1) ^ (0xEDB88320U & mask);
+        }
+    }
+    return ~crc;
+}
+
+/* Extract numeric arguments from JSON array e.g. ["-0.5","0.0","1.2","48"] */
+static void parse_args(double *cx, double *cy, double *zoom, int *max_iter) {
+    const char *raw = mukti_args_raw();
+    if (!raw) return;
+    double vals[4] = {*cx, *cy, *zoom, (double)(*max_iter)};
+    int found = 0;
+    const char *p = raw;
+    while (*p && found < 4) {
+        if ((*p >= '0' && *p <= '9') || *p == '-' || *p == '+') {
+            char *endp = NULL;
+            double v = strtod(p, &endp);
+            if (endp && endp != p) {
+                vals[found++] = v;
+                p = endp;
+                continue;
+            }
+        }
+        p++;
+    }
+    *cx = vals[0];
+    *cy = vals[1];
+    if (vals[2] >= 0.2 && vals[2] <= 500.0) *zoom = vals[2];
+    if ((int)vals[3] >= 8 && (int)vals[3] <= 256) *max_iter = (int)vals[3];
+}
+
+int main(void) {
+    double cx = -0.65;
+    double cy = 0.0;
+    double zoom = 1.15;
+    int max_iter = 48;
+    parse_args(&cx, &cy, &zoom, &max_iter);
+
+    const char *label = mukti_env("LAB_C_TEXT");
+    if (!label || !*label) label = "MukutistSh-C11-Bitwise";
+
+    clock_t t0 = clock();
+
+    const int W = 48;
+    const int H = 26;
+    int grid[48 * 26];
+    int inside_count = 0;
+
+    double span_x = 3.2 / zoom;
+    double span_y = 2.0 / zoom;
+
+    for (int y = 0; y < H; y++) {
+        double cim = cy + ((double)y / (double)(H - 1) - 0.5) * span_y;
+        for (int x = 0; x < W; x++) {
+            double cre = cx + ((double)x / (double)(W - 1) - 0.5) * span_x;
+            double zr = 0.0, zi = 0.0;
+            int iter = 0;
+            while (zr * zr + zi * zi <= 4.0 && iter < max_iter) {
+                double tmp = zr * zr - zi * zi + cre;
+                zi = 2.0 * zr * zi + cim;
+                zr = tmp;
+                iter++;
+            }
+            grid[y * W + x] = iter;
+            if (iter == max_iter) inside_count++;
+        }
+    }
+
+    uint64_t fnv = fnv1a_64((const unsigned char *)label, strlen(label));
+    uint32_t crc = crc32_ieee((const unsigned char *)label, strlen(label));
+    uint32_t grid_crc = crc32_ieee((const unsigned char *)grid, sizeof(grid));
+
+    clock_t t1 = clock();
+    double elapsed_us = ((double)(t1 - t0) * 1000000.0) / (double)CLOCKS_PER_SEC;
+
+    char json[32768];
+    int pos = snprintf(
+        json,
+        sizeof(json),
+        "{\"language\":\"C\",\"width\":%d,\"height\":%d,\"max_iter\":%d,"
+        "\"cx\":%.5f,\"cy\":%.5f,\"zoom\":%.3f,\"inside_points\":%d,"
+        "\"fnv1a_64\":\"%016llx\",\"crc32\":\"%08x\",\"grid_crc32\":\"%08x\","
+        "\"elapsed_us\":%.1f,\"grid\":[",
+        W, H, max_iter, cx, cy, zoom, inside_count,
+        (unsigned long long)fnv, crc, grid_crc, elapsed_us
+    );
+
+    for (int i = 0; i < W * H; i++) {
+        pos += snprintf(json + pos, sizeof(json) - (size_t)pos, "%s%d", i == 0 ? "" : ",", grid[i]);
+    }
+    snprintf(json + pos, sizeof(json) - (size_t)pos, "]}");
+
+    mukti_emit_raw(json);
+    return 0;
+}
+@end

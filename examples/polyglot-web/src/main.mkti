@@ -1,0 +1,374 @@
+# Polyglot Web Lab — Boot Pipeline + Live Interactive Multi-Language HTTP Studio
+
+@import lab-seed
+
+@c
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "mukti.h"
+
+int main(void) {
+    char *prev = mukti_input_raw();
+    const unsigned char *bytes = (const unsigned char *)(prev ? prev : "null");
+    uint64_t fnv = 14695981039346656037ULL;
+    for (size_t i = 0; bytes[i] != '\0'; i++) {
+        fnv ^= (uint64_t)bytes[i];
+        fnv *= 1099511628211ULL;
+    }
+
+    size_t len = strlen((const char *)bytes);
+    while (len > 0 && (bytes[len - 1] == '}' || bytes[len - 1] == ' ' || bytes[len - 1] == '\n')) {
+        len--;
+    }
+
+    char out[8192];
+    snprintf(
+        out,
+        sizeof(out),
+        "%.*s,\"c\":{\"feature\":\"Bitwise FNV-1a & Mandelbrot Core\",\"payload_fnv1a\":\"%016llx\",\"input_bytes\":%zu}}",
+        (int)len,
+        (const char *)bytes,
+        (unsigned long long)fnv,
+        strlen((const char *)bytes)
+    );
+    mukti_log("Boot check: C11 bitwise & fractal engine ready");
+    mukti_emit_raw(out);
+    mukti_free(prev);
+    return 0;
+}
+@end
+
+@rust
+fn main() {
+    let prev = mukti::input_raw();
+    let limit = 50_000usize;
+    let mut sieve = vec![true; limit + 1];
+    sieve[0] = false;
+    sieve[1] = false;
+    let mut p = 2usize;
+    while p * p <= limit {
+        if sieve[p] {
+            let mut m = p * p;
+            while m <= limit {
+                sieve[m] = false;
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let count = sieve.iter().filter(|&&b| b).count();
+    mukti::log(&format!("Boot check: Rust prime sieve ready (pi({limit}) = {count})"));
+
+    let trimmed = prev.trim_end().trim_end_matches('}');
+    let next = format!(
+        "{trimmed},\"rust\":{{\"feature\":\"Memory-Safe Prime Sieve\",\"limit\":{limit},\"primes_found\":{count}}}}}"
+    );
+    mukti::emit_raw(&next);
+}
+@end
+
+@node
+const state = mukti.input() || {};
+state.steps = ["python", "c", "rust", "node"];
+state.node = {
+  feature: "Markdown & Dynamic SVG Renderer",
+  summary_badge: `Py H=${state.python?.entropy_bits}b | C FNV=${state.c?.payload_fnv1a?.slice(0, 8)} | Rust π(50k)=${state.rust?.primes_found}`
+};
+mukti.log("Boot check: Node.js SVG/Markdown engine ready");
+mukti.emit(state);
+@end
+
+@go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"mukti_block/mukti"
+)
+
+type mkshSummary struct {
+	FinalOutput json.RawMessage `json:"final_output"`
+}
+
+var (
+	startedAt   = time.Now()
+	reqCounter  atomic.Uint64
+	bootPayload map[string]any
+	muktiBin    string
+)
+
+func warmCache() {
+	targets := []string{
+		"src/tasks/c_fractal.mkti",
+		"src/tasks/rust_sieve.mkti",
+		"src/pipeline.mkti",
+	}
+	for _, t := range targets {
+		cmd := exec.Command(muktiBin, "build", t)
+		_ = cmd.Run()
+	}
+}
+
+func runMkshTask(script string, extraEnv []string, taskArgs ...string) (json.RawMessage, float64, error) {
+	t0 := time.Now()
+	cli := []string{"run", "--json", "--quiet", script}
+	if len(taskArgs) > 0 {
+		cli = append(cli, "--")
+		cli = append(cli, taskArgs...)
+	}
+	cmd := exec.Command(muktiBin, cli...)
+	cmd.Env = append(os.Environ(), extraEnv...)
+	out, err := cmd.CombinedOutput()
+	elapsedMs := float64(time.Since(t0).Microseconds()) / 1000.0
+	if err != nil {
+		return nil, elapsedMs, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	var parsed mkshSummary
+	if jerr := json.Unmarshal(out, &parsed); jerr != nil {
+		return nil, elapsedMs, fmt.Errorf("invalid task JSON: %v", jerr)
+	}
+	return parsed.FinalOutput, elapsedMs, nil
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func main() {
+	muktiBin = mukti.Env("MUKTI_BIN", "mksh")
+	_ = mukti.Input(&bootPayload)
+	if bootPayload == nil {
+		bootPayload = map[string]any{}
+	}
+	bootPayload["steps"] = []string{"python", "c", "rust", "node", "go"}
+	bootPayload["go"] = map[string]any{
+		"feature":    "Concurrent HTTP Studio & Goroutine Worker Pool",
+		"go_version": runtime.Version(),
+		"num_cpu":    runtime.NumCPU(),
+		"booted_at":  startedAt.UTC().Format(time.RFC3339),
+	}
+
+	cliArgs := mukti.Args()
+	for _, a := range cliArgs {
+		if a == "--smoke" {
+			mukti.Log("Smoke mode enabled; skipping blocking HTTP listener")
+			_ = mukti.Emit(bootPayload)
+			return
+		}
+	}
+
+	mukti.Log("Warming compiled block cache (.mukti/cache)...")
+	warmCache()
+
+	port := mukti.Env("PORT", "8080")
+	for _, a := range cliArgs {
+		if _, err := strconv.Atoi(a); err == nil {
+			port = a
+		}
+	}
+
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		html, err := os.ReadFile("public/index.html")
+		if err != nil {
+			http.Error(w, "Missing public/index.html", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(html)
+	})
+
+	mux.HandleFunc("/api/boot", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		writeJSON(w, http.StatusOK, bootPayload)
+	})
+
+	mux.HandleFunc("/api/pipeline", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		res, wallMs, err := runMkshTask("src/pipeline.mkti", nil)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"wall_ms": wallMs,
+			"state":   res,
+		})
+	})
+
+	mux.HandleFunc("/api/python", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		var req struct {
+			Text string `json:"text"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		res, wallMs, err := runMkshTask("src/tasks/python_stats.mkti", nil, req.Text)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"wall_ms": wallMs, "result": res})
+	})
+
+	mux.HandleFunc("/api/c", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		var req struct {
+			Cx      float64 `json:"cx"`
+			Cy      float64 `json:"cy"`
+			Zoom    float64 `json:"zoom"`
+			MaxIter int     `json:"max_iter"`
+			Text    string  `json:"text"`
+		}
+		req.Cx = -0.65
+		req.Zoom = 1.15
+		req.MaxIter = 48
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		args := []string{
+			fmt.Sprintf("%.6f", req.Cx),
+			fmt.Sprintf("%.6f", req.Cy),
+			fmt.Sprintf("%.4f", req.Zoom),
+			strconv.Itoa(req.MaxIter),
+		}
+		env := []string{"LAB_C_TEXT=" + req.Text}
+		res, wallMs, err := runMkshTask("src/tasks/c_fractal.mkti", env, args...)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"wall_ms": wallMs, "result": res})
+	})
+
+	mux.HandleFunc("/api/rust", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		var req struct {
+			Limit int `json:"limit"`
+		}
+		req.Limit = 100000
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		res, wallMs, err := runMkshTask("src/tasks/rust_sieve.mkti", nil, strconv.Itoa(req.Limit))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"wall_ms": wallMs, "result": res})
+	})
+
+	mux.HandleFunc("/api/node", func(w http.ResponseWriter, r *http.Request) {
+		reqCounter.Add(1)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		encoded, _ := json.Marshal(body)
+		res, wallMs, err := runMkshTask("src/tasks/node_render.mkti", nil, string(encoded))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"wall_ms": wallMs, "result": res})
+	})
+
+	mux.HandleFunc("/api/go", func(w http.ResponseWriter, r *http.Request) {
+		totalReqs := reqCounter.Add(1)
+		var req struct {
+			Workers int `json:"workers"`
+			Samples int `json:"samples"`
+		}
+		req.Workers = 8
+		req.Samples = 400000
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Workers < 1 {
+			req.Workers = 1
+		}
+		if req.Workers > 64 {
+			req.Workers = 64
+		}
+		if req.Samples < 1000 {
+			req.Samples = 1000
+		}
+		if req.Samples > 5000000 {
+			req.Samples = 5000000
+		}
+
+		t0 := time.Now()
+		perWorker := req.Samples / req.Workers
+		var insideTotal atomic.Uint64
+		var wg sync.WaitGroup
+		wg.Add(req.Workers)
+
+		for wIdx := 0; wIdx < req.Workers; wIdx++ {
+			seed := uint64(0x9E3779B97F4A7C15) ^ uint64(wIdx+1)*0xBF58476D1CE4E5B9 ^ uint64(time.Now().UnixNano())
+			go func(s uint64, n int) {
+				defer wg.Done()
+				var hits uint64
+				state := s
+				for i := 0; i < n; i++ {
+					// Fast xorshift64* PRNG per goroutine (lock-free!)
+					state ^= state >> 12
+					state ^= state << 25
+					state ^= state >> 27
+					u1 := float64((state*0x2545F4914F6CDD1D)>>11) / float64(uint64(1)<<53)
+
+					state ^= state >> 12
+					state ^= state << 25
+					state ^= state >> 27
+					u2 := float64((state*0x2545F4914F6CDD1D)>>11) / float64(uint64(1)<<53)
+
+					if u1*u1+u2*u2 <= 1.0 {
+						hits++
+					}
+				}
+				insideTotal.Add(hits)
+			}(seed, perWorker)
+		}
+		wg.Wait()
+
+		actualSamples := perWorker * req.Workers
+		piEst := 4.0 * float64(insideTotal.Load()) / float64(actualSamples)
+		elapsedUs := float64(time.Since(t0).Microseconds())
+
+		var mem runtime.MemStats
+		runtime.ReadMemStats(&mem)
+
+		writeJSON(w, http.StatusOK, map[string]any{
+			"language":       "Go",
+			"workers":        req.Workers,
+			"samples":        actualSamples,
+			"pi_estimate":    piEst,
+			"pi_error":       math.Abs(piEst - math.Pi),
+			"elapsed_us":     elapsedUs,
+			"goroutines":     runtime.NumGoroutine(),
+			"heap_kb":        mem.Alloc / 1024,
+			"uptime_seconds": math.Round(time.Since(startedAt).Seconds()*10) / 10,
+			"requests_total": totalReqs,
+		})
+	})
+
+	addr := "127.0.0.1:" + port
+	fmt.Printf("Polyglot Web Lab listening at http://%s\n", addr)
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		fmt.Fprintf(os.Stderr, "HTTP server error: %v\n", err)
+		os.Exit(1)
+	}
+}
+@end

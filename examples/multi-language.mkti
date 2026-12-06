@@ -1,0 +1,54 @@
+# Multi-language pipeline demonstrating JSON IPC across Python, Node, C, Rust, and Go
+
+@python
+numbers = [10, 20, 30, 40]
+total = sum(numbers)
+print("Processing data with Python, total =", total)
+mukti.emit({"status": "success", "value": total})
+@end
+
+@node
+const payload = mukti.input();
+const doubled = payload.value * 2;
+console.log("Node.js doubled value:", doubled);
+mukti.emit({ status: "success", value: doubled });
+@end
+
+@c
+#include <stdio.h>
+#include "mukti.h"
+
+int main(void) {
+    char *raw = mukti_input_raw();
+    printf("C block received: %s\n", raw ? raw : "null");
+    mukti_emit_raw("{\"status\": \"success\", \"value\": 400}");
+    mukti_free(raw);
+    return 0;
+}
+@end
+
+@rust
+fn main() {
+    let raw = mukti::input_raw();
+    println!("Rust block received: {}", raw.trim());
+    mukti::emit_raw(r#"{"status": "success", "value": 800}"#);
+}
+@end
+
+@go
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	raw, err := os.ReadFile(os.Getenv("MUKTI_INPUT_FILE"))
+	if err != nil {
+		fmt.Println("Go block failed to read input:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Go block received: %s\n", string(raw))
+}
+@end

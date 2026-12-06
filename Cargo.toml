@@ -1,0 +1,29 @@
+[package]
+name = "mukutistsh"
+version = "0.1.0"
+edition = "2021"
+description = "Multi-language scripting orchestrator and universal CLI toolkit"
+default-run = "mukutistsh"
+
+[[bin]]
+name = "mukutistsh"
+path = "src/main.rs"
+
+[[bin]]
+name = "mksh"
+path = "src/bin/mksh.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+sysinfo = "0.31"
+tempfile = "3.13"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

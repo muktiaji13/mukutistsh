@@ -1,0 +1,301 @@
+# OmniVault — Unified 10-Language Application
+# Pipeline: Shell -> Python -> C -> C++ -> Rust -> SQLite -> Lua -> TypeScript -> Node.js -> Go
+
+@sh
+KERNEL="$(uname -sr 2>/dev/null || echo Linux)"
+ARCH="$(uname -m 2>/dev/null || echo x86_64)"
+STAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+mukti_log "1/10 [Shell] Collected host kernel: $KERNEL ($ARCH)"
+mukti_emit "{\"kernel\":\"$KERNEL\",\"arch\":\"$ARCH\",\"timestamp\":\"$STAMP\"}"
+@end
+
+@python
+import math
+import os
+from collections import Counter
+
+state = mukti.input()
+load1 = round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else 0.25
+blob = f"{state['kernel']}|{state['arch']}|{state['timestamp']}"
+counts = Counter(blob)
+entropy = round(-sum((c / len(blob)) * math.log2(c / len(blob)) for c in counts.values()), 3)
+
+state["load1"] = load1
+state["entropy_bits"] = entropy
+state["app_title"] = mukti.env("APP_TITLE", "OmniVault Polyglot Studio")
+mukti.log(f"2/10 [Python] Computed telemetry entropy={entropy} bits, load1={load1}")
+mukti.emit(state)
+@end
+
+@c
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "mukti.h"
+
+int main(void) {
+    char *prev = mukti_input_raw();
+    const unsigned char *s = (const unsigned char *)(prev ? prev : "{}");
+    uint64_t fnv = 14695981039346656037ULL;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        fnv ^= (uint64_t)s[i];
+        fnv *= 1099511628211ULL;
+    }
+
+    size_t len = strlen((const char *)s);
+    while (len > 0 && (s[len - 1] == '}' || s[len - 1] == ' ' || s[len - 1] == '\n')) len--;
+
+    char out[4096];
+    snprintf(out, sizeof(out), "%.*s,\"fnv_seal\":\"%016llx\"}", (int)len, (const char *)s, (unsigned long long)fnv);
+    mukti_log("3/10 [C11] Sealed telemetry with 64-bit FNV-1a digest");
+    mukti_emit_raw(out);
+    mukti_free(prev);
+    return 0;
+}
+@end
+
+@cpp
+#include <cmath>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include "mukti.hpp"
+
+int main() {
+    std::string prev = mukti::input_raw();
+    while (!prev.empty() && (prev.back() == '}' || prev.back() == ' ' || prev.back() == '\n')) {
+        prev.pop_back();
+    }
+    // Compute normalized vector health index in C++20
+    double score = std::round(std::hypot(68.0, 70.0) * 10.0) / 10.0;
+    std::ostringstream oss;
+    oss << prev << ",\"health_score\":" << std::fixed << std::setprecision(1) << score << "}";
+    mukti::log("4/10 [C++20] Evaluated Euclidean health index = " + std::to_string(score));
+    mukti::emit_raw(oss.str());
+    return 0;
+}
+@end
+
+@rust
+fn main() {
+    let prev = mukti::input_raw();
+    let trimmed = prev.trim_end().trim_end_matches('}');
+
+    // Count primes <= 10,000 as a deterministic native integrity check
+    let limit = 10_000usize;
+    let mut is_p = vec![true; limit + 1];
+    is_p[0] = false;
+    is_p[1] = false;
+    let mut p = 2usize;
+    while p * p <= limit {
+        if is_p[p] {
+            let mut m = p * p;
+            while m <= limit {
+                is_p[m] = false;
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let primes = is_p.iter().filter(|&&b| b).count();
+    mukti::log(&format!("5/10 [Rust] Verified prime benchmark pi({limit})={primes}"));
+
+    let out = format!("{trimmed},\"rust_primes\":{primes}}}");
+    mukti::emit_raw(&out);
+}
+@end
+
+@sql
+-- db: .mukti/omnivault.db
+CREATE TABLE IF NOT EXISTS audits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT,
+    kernel TEXT,
+    arch TEXT,
+    load1 REAL,
+    entropy_bits REAL,
+    fnv_seal TEXT,
+    health_score REAL,
+    rust_primes INTEGER,
+    app_title TEXT
+);
+
+INSERT INTO audits (timestamp, kernel, arch, load1, entropy_bits, fnv_seal, health_score, rust_primes, app_title)
+SELECT
+    json_extract(raw, '$.timestamp'),
+    json_extract(raw, '$.kernel'),
+    json_extract(raw, '$.arch'),
+    json_extract(raw, '$.load1'),
+    json_extract(raw, '$.entropy_bits'),
+    json_extract(raw, '$.fnv_seal'),
+    json_extract(raw, '$.health_score'),
+    json_extract(raw, '$.rust_primes'),
+    json_extract(raw, '$.app_title')
+FROM _mukti_input;
+
+SELECT id, timestamp, kernel, arch, load1, entropy_bits, fnv_seal, health_score, rust_primes, app_title
+FROM audits ORDER BY id DESC LIMIT 5;
+@end
+
+@lua
+local rows = mukti.input() or {}
+local latest = rows[1] or {}
+local threshold = tonumber(mukti.env("ALERT_LOAD_THRESHOLD", "4.0")) or 4.0
+local verdict = "OPTIMAL"
+if (tonumber(latest.load1) or 0) > threshold then
+  verdict = "HIGH_LOAD"
+end
+
+mukti.log("7/10 [LuaJIT] Evaluated policy verdict=" .. verdict .. " across " .. tostring(#rows) .. " SQLite row(s)")
+mukti.emit({
+  verdict = verdict,
+  total_runs = #rows,
+  latest = latest,
+  history = rows
+})
+@end
+
+@ts
+interface AuditEntry {
+  id: number;
+  timestamp: string;
+  kernel: string;
+  arch: string;
+  load1: number;
+  entropy_bits: number;
+  fnv_seal: string;
+  health_score: number;
+  rust_primes: number;
+  app_title: string;
+}
+
+interface LuaReport {
+  verdict: string;
+  total_runs: number;
+  latest: AuditEntry;
+  history: AuditEntry[];
+}
+
+const report = mukti.input() as LuaReport;
+const languagesUsed: string[] = [
+  "Shell", "Python", "C11", "C++20", "Rust", "SQLite", "LuaJIT", "TypeScript", "Node.js", "Go"
+];
+mukti.log(`8/10 [TypeScript] Validated typed report (#${report.latest.id}, ${languagesUsed.length} languages)`);
+mukti.emit({
+  ...report,
+  languages: languagesUsed
+});
+@end
+
+@node
+const fs = require("fs");
+const path = require("path");
+
+const data = mukti.input();
+const outDir = path.join(process.cwd(), "dist");
+fs.mkdirSync(outDir, { recursive: true });
+
+fs.writeFileSync(path.join(outDir, "manifest.webmanifest"), JSON.stringify({
+  name: data.latest.app_title || "OmniVault",
+  short_name: "OmniVault",
+  start_url: "/",
+  display: "standalone",
+  background_color: "#0b1120",
+  theme_color: "#2563eb"
+}, null, 2));
+
+const rowsHtml = (data.history || []).map(r => `
+  <tr>
+    <td>#${r.id}</td>
+    <td>${r.timestamp}</td>
+    <td><code>${r.kernel}</code></td>
+    <td>${r.load1}</td>
+    <td>${r.entropy_bits} b</td>
+    <td><code>${r.fnv_seal}</code></td>
+    <td><strong>${r.health_score}</strong></td>
+  </tr>`).join("");
+
+const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <title>${data.latest.app_title} — 10-Language PWA</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; padding: 32px 20px; }
+    .box { max-width: 980px; margin: 0 auto; background: #111827; border: 1px solid #1e293b; border-radius: 16px; padding: 24px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 20px; }
+    .pill { background: #1e293b; padding: 4px 10px; border-radius: 999px; font-size: 12px; color: #38bdf8; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #1e293b; }
+    th { color: #94a3b8; }
+    .ok { color: #22c55e; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>${data.latest.app_title}</h1>
+    <p>Verdict: <span class="ok">${data.verdict}</span> • Rust Prime Check: <code>${data.latest.rust_primes}</code></p>
+    <div class="pills">${data.languages.map(l => `<span class="pill">${l}</span>`).join("")}</div>
+    <table>
+      <thead><tr><th>Run</th><th>UTC Time</th><th>Kernel</th><th>Load</th><th>Entropy</th><th>C11 FNV-1a Seal</th><th>C++ Score</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+fs.writeFileSync(path.join(outDir, "index.html"), html);
+mukti.log("9/10 [Node.js] Generated installable PWA bundle in dist/index.html");
+mukti.emit({ ...data, pwa_ready: true, html_path: "dist/index.html" });
+@end
+
+@go
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"mukti_block/mukti"
+)
+
+func main() {
+	var summary struct {
+		Verdict   string   `json:"verdict"`
+		Languages []string `json:"languages"`
+		HtmlPath  string   `json:"html_path"`
+		Latest    struct {
+			ID          int     `json:"id"`
+			AppTitle    string  `json:"app_title"`
+			Kernel      string  `json:"kernel"`
+			FNVSeal     string  `json:"fnv_seal"`
+			HealthScore float64 `json:"health_score"`
+		} `json:"latest"`
+	}
+	_ = mukti.Input(&summary)
+
+	mukti.Log(fmt.Sprintf(
+		"10/10 [Go] Run #%d (%s) | Verdict=%s | Score=%.1f | Seal=%s | PWA=%s",
+		summary.Latest.ID,
+		strings.Join(summary.Languages, "->"),
+		summary.Verdict,
+		summary.Latest.HealthScore,
+		summary.Latest.FNVSeal,
+		summary.HtmlPath,
+	))
+
+	for _, arg := range mukti.Args() {
+		if arg == "--serve" {
+			addr := "127.0.0.1:" + mukti.Env("PORT", "8090")
+			fmt.Printf("OmniVault PWA listening at http://%s\n", addr)
+			_ = http.ListenAndServe(addr, http.FileServer(http.Dir("dist")))
+			return
+		}
+	}
+
+	_ = mukti.Emit(summary)
+}
+@end
